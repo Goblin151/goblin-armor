@@ -1,0 +1,26 @@
+node_modules/
+dist/
+release/
+.shots/
+*.log
+.DS_Store
+
+# 构建产物与便携包不入库（exe 188 MB / zip 123 MB，超出单文件限制，改挂 Release）
+*.exe
+*.zip
+*.7z
+*.asar
+*.bak
+*.goblin.bak
+
+# 本地临时与缓存
+.cache/
+coverage/
+*.tsbuildinfo
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 编辑器
+.vscode/
+.idea/

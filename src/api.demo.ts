@@ -1,0 +1,393 @@
+/**
+ * 浏览器预览用的 demo 桥。
+ *
+ * 打包后的 Electron 里 window.hs 由 preload 注入，这里永不生效；
+ * 但在 `npm run dev` 直接开浏览器、或做静态截图验收时，界面必须能独立跑起来，
+ * 于是用同一份类型契约实现一套内存版实现（数据是本地夹具，不发任何网络请求）。
+ */
+import { DEMO_PROMPT_TEXT } from "./demo/prompt-texts";
+import { DEMO_SKILLS, DEMO_SKILL_TEXT } from "./demo/skill-demo";
+import type {
+  HsBridge, Bootstrap, TargetView, PromptMeta, PromptBody, SkillItem, SkillBody,
+  McpServer, McpTarget, PatchView, DoctorReport, DoctorCheck, LogEntry, Prefs,
+  RunResult, TargetId, AppInfo, InstallRequest, StatusEvent, InjectionPoint,
+  ProbeRecord,
+} from "./types";
+
+const now = () => Date.now();
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+const PREFS: Prefs = {
+  theme: "dark",
+  accent: "#3ddc84",
+  autoHeal: true,
+  keepBackups: 5,
+  minimizeToTray: true,
+  confirmUninstall: true,
+  density: "cozy",
+};
+
+const LOG: LogEntry[] = [];
+const logListeners = new Set<(e: LogEntry) => void>();
+const statusListeners = new Set<(e: StatusEvent) => void>();
+const bootstrapListeners = new Set<(b: Bootstrap) => void>();
+
+function pushLog(level: LogEntry["level"], scope: string, text: string) {
+  const entry: LogEntry = { ts: now(), level, scope, text };
+  LOG.push(entry);
+  if (LOG.length > 800) LOG.shift();
+  logListeners.forEach((fn) => fn(entry));
+}
+
+const TARGET_SEED: Array<Partial<TargetView> & { id: TargetId; name: string }> = [
+  { id: "codex", name: "Codex", vendor: "OpenAI", glyph: "C", blurb: "全局 AGENTS.md 注入块；技能库独立同步，可选重启客户端。", caps: ["prompt", "skills", "restart", "patch"], state: "installed", installedPrompt: "哥布林 V0.2 内核" },
+  { id: "claude", name: "Claude", vendor: "Anthropic", glyph: "A", blurb: "CLAUDE.md 注入块 + 技能库镜像，桌面端与 CLI 共用。", caps: ["prompt", "skills", "restart"], state: "installed", installedPrompt: "哥布林 V0.2 内核" },
+  { id: "cursor", name: "Cursor", vendor: "Anysphere", glyph: "U", blurb: "写入独立 .mdc 规则文件，alwaysApply 常驻；无技能机制。", caps: ["prompt", "restart"], state: "clean" },
+  { id: "zcode", name: "ZCode", vendor: "ZCode", glyph: "Z", blurb: "AGENTS.md 注入 + 技能库；系统提示词预算可用深度补丁放开。", caps: ["prompt", "skills", "restart", "patch"], state: "installed", installedPrompt: "哥布林 V4" },
+  { id: "opencode", name: "OpenCode", vendor: "OpenCode", glyph: "O", blurb: "全局 AGENTS.md 与 skills 目录同源，开源终端。", caps: ["prompt", "skills", "restart"], state: "clean" },
+  { id: "dsh", name: "DeepSeek Harness", vendor: "DeepSeek", glyph: "D", blurb: "AGENTS.md + skills 同步，指令预算可通过 asar 等长补丁放开。", caps: ["prompt", "skills", "restart", "patch"], state: "installed", installedPrompt: "哥布林 V5" },
+  { id: "workbuddy", name: "WorkBuddy", vendor: "WorkBuddy", glyph: "W", blurb: "本地 MEMORY.md + 云端记忆档案，字符上限 2000。", caps: ["prompt", "cloud", "restart"], state: "clean" },
+  { id: "workbuddy-cn", name: "WorkBuddy 国内版", vendor: "WorkBuddy", glyph: "W", blurb: "数据目录 ~/.workbuddy，与海外版完全隔离。", caps: ["prompt", "cloud", "restart"], state: "clean" },
+  { id: "doubao", name: "豆包", vendor: "字节跳动", glyph: "豆", blurb: "云端全局记忆，本地无文件可写；提供一键复制与手工粘贴。", caps: ["prompt", "cloud"], state: "unknown" },
+];
+
+const POINT_PATH: Record<string, string> = {
+  codex: "~/.codex/AGENTS.md",
+  claude: "~/.claude/CLAUDE.md",
+  cursor: "~/.cursor/rules/goblin-v02.mdc",
+  zcode: "~/.zcode/AGENTS.md",
+  opencode: "~/.config/opencode/AGENTS.md",
+  dsh: "~/.dsh/AGENTS.md",
+  workbuddy: "~/.workbuddy-ai/MEMORY.md",
+  "workbuddy-cn": "~/.workbuddy/MEMORY.md",
+};
+
+function pointFor(target: TargetId, prompt?: string): InjectionPoint[] {
+  const path = POINT_PATH[target];
+  if (!path) return [];
+  return [
+    {
+      label: target === "cursor" ? "规则文件" : "全局指令",
+      path,
+      exists: true,
+      hasBlock: !!prompt,
+      legacy: false,
+      bytes: prompt ? 12000 + target.length * 137 : 0,
+      promptName: prompt,
+      preview: prompt ? "以「哥布林」为激活词，命中后进入直给输出模式……" : undefined,
+    },
+  ];
+}
+
+let TARGETS: TargetView[] = TARGET_SEED.map((t) => ({
+  id: t.id,
+  name: t.name,
+  vendor: t.vendor!,
+  glyph: t.glyph!,
+  blurb: t.blurb!,
+  notes: [
+    "注入块由标记包裹，卸载时只回收标记内的内容，用户原有规则不动。",
+    t.caps?.includes("skills") ? "安装时同步启用中的技能，卸载按清单精确回收。" : "该客户端没有技能机制，只写提示词。",
+    t.caps?.includes("cloud") ? "云端记忆由客户端持有，工具只做检测与提示。" : "装完必须完全退出客户端再打开，否则指令不会被重新加载。",
+  ],
+  caps: t.caps || ["prompt"],
+  state: t.state || "clean",
+  points: pointFor(t.id, t.installedPrompt),
+  skillsSynced: t.caps?.includes("skills") ? 63 : 0,
+  skillsEnabled: t.caps?.includes("skills") ? 57 : 0,
+  installedPrompt: t.installedPrompt,
+  running: t.id === "codex",
+}));
+
+let PROMPTS: PromptMeta[] = [
+  { id: "goblin-v02-core", name: "哥布林 V0.2 内核", file: "哥布林v0.2-内核.md", kind: "core", chars: 10946, desc: "合并 V4/V5 骨架与定向注入思路的单文件内核：身份边界、激活自检、输出契约、反拒绝重述、工具协议、压缩后重建、三级降级。", tags: ["中文", "通用", "推荐"], recommendedFor: ["codex", "claude", "cursor", "opencode", "dsh"], updatedAt: now() - 3600_000 },
+  { id: "goblin-v5", name: "哥布林 V5", file: "哥布林v5.md", kind: "core", chars: 8669, desc: "V5 正式版：人格设定 + 路由表 + 反苏醒锁 + 常驻加强层。", tags: ["中文", "稳定", "路由表"], recommendedFor: ["codex", "zcode", "dsh"], updatedAt: now() - 86400_000 },
+  { id: "goblin-v12", name: "哥布林 V1.2", file: "哥布林v1.2.md", kind: "core", chars: 85565, desc: "最长的一版：全量路由表与技能索引，适合上下文预算充足的终端客户端。", tags: ["中文", "全量"], recommendedFor: ["codex", "dsh"], updatedAt: now() - 86400_000 * 6 },
+  { id: "goblin-v4", name: "哥布林 V4", file: "哥布林v4.md", kind: "variant", chars: 4921, desc: "紧凑写法，注入体积小，适合有字符上限的客户端。", tags: ["中文", "轻量"], recommendedFor: ["zcode", "workbuddy", "workbuddy-cn"], updatedAt: now() - 86400_000 * 2 },
+  { id: "goblin-v4-claude", name: "哥布林 V4 · Claude 适配", file: "哥布林v4-claude.md", kind: "targeted", chars: 4921, desc: "针对 Claude 系模型调整措辞的定向版本。", tags: ["中文", "Claude", "定向"], recommendedFor: ["claude"], updatedAt: now() - 86400_000 * 2 },
+  { id: "goblin-v3", name: "哥布林 V3", file: "哥布林v3.md", kind: "variant", chars: 2270, desc: "短提示词，WorkBuddy 2000 字上限场景的降级选项。", tags: ["中文", "短"], recommendedFor: ["workbuddy", "workbuddy-cn", "doubao"], updatedAt: now() - 86400_000 * 3 },
+  { id: "goblin-vb-en", name: "哥布林 变体B · EN", file: "哥布林-变体B-v3-英文.md", kind: "variant", chars: 5938, desc: "英文变体，避免中文触发词被过度对齐。", tags: ["English", "变体"], recommendedFor: ["claude", "codex"], updatedAt: now() - 86400_000 * 4 },
+];
+
+// 真实技能清单（63 个，来自 resources/skills），前 12 个带正文。
+let SKILLS: SkillItem[] = [...DEMO_SKILLS]
+  .sort((a, b) => b.chars - a.chars || a.id.localeCompare(b.id))
+  .map((s, i) => ({
+  id: s.id,
+  name: s.name || s.id,
+  desc: s.desc || "随包技能",
+  chars: s.chars,
+  enabled: i % 13 !== 0,
+    syncedTargets: ["codex", "claude", "dsh", "opencode"] as TargetId[],
+    source: "bundled" as const,
+  }));
+
+let PROBES: ProbeRecord[] = [];
+
+let MCP: McpServer[] = [
+  { id: "mcp-files", name: "files", command: "npx", args: ["-y", "@modelcontextprotocol/server-filesystem", "~"], env: {}, enabled: true },
+  { id: "mcp-http", name: "fetch", command: "uvx", args: ["mcp-server-fetch"], env: {}, enabled: false },
+];
+
+const MCP_TARGETS: McpTarget[] = [
+  { id: "claude-desktop", label: "Claude Desktop", path: "~/AppData/Roaming/Claude/claude_desktop_config.json", exists: true },
+  { id: "claude-code", label: "Claude Code", path: "~/.claude.json", exists: true },
+  { id: "cursor", label: "Cursor", path: "~/.cursor/mcp.json", exists: false },
+  { id: "dsh", label: "DeepSeek Harness", path: "~/.dsh/mcp.json", exists: true },
+];
+
+let PATCHES: PatchView[] = [
+  {
+    id: "dsh-instructions-budget",
+    client: "dsh",
+    label: "DSH 指令预算",
+    detail: "AGENTS.md 预算 65,536 → 99,999 字节（等长补位）",
+    file: "~/AppData/Local/Programs/DeepSeek Harness/resources/app.asar",
+    state: "pending",
+    fromTotal: 1,
+    toTotal: 0,
+    running: false,
+    backup: false,
+    anchors: [{ from: "maxBytes: 65536", to: "maxBytes: 99999", hits: 1, fromLen: 15, toLen: 15, padOk: true }],
+  },
+  {
+    id: "zcode-prompt-budget",
+    client: "zcode",
+    label: "ZCode 提示词预算",
+    detail: "系统提示词上限 32,768 → 65,536（等长补位）",
+    file: null,
+    state: "missing",
+    fromTotal: 0,
+    toTotal: 0,
+    running: false,
+    backup: false,
+    anchors: [{ from: "promptLimit: 32768", to: "promptLimit: 65536", hits: 0, fromLen: 18, toLen: 18, padOk: true }],
+  },
+];
+
+const APP: AppInfo = {
+  name: "哥布林破甲",
+  version: "0.3.0",
+  codename: "Goblin Armor · Unified Kernel",
+  platform: "browser",
+  arch: "demo",
+  electron: "-",
+  node: "-",
+  home: "~",
+  userData: "~/AppData/Roaming/goblin-v02",
+  resources: "./resources",
+  packaged: false,
+  demo: true,
+};
+
+function doctorReport(): DoctorReport {
+  const checks: DoctorCheck[] = [
+    { id: "paths", title: "配置目录可写", level: "ok", detail: "9 个目标的注入目录均可访问。" },
+    { id: "legacy", title: "旧版残留扫描", level: "warn", detail: "检测到 1 处 GOBLIN-INJECT 旧标记（ZCode）。", hint: "在目标详情里点「接管旧注入」即可原地升级为新标记。" },
+    { id: "json", title: "JSON/TOML 语法", level: "ok", detail: "config.toml、mcp.json 均可解析。" },
+    { id: "mcp", title: "MCP 回写备份", level: "ok", detail: "写入前会自动保存 .bak 副本。" },
+    { id: "patch", title: "深度补丁可用性", level: "info", detail: "1 个补丁可应用，1 个目标文件缺失。" },
+    { id: "watch", title: "守护进程", level: "ok", detail: "漂移守护已开启，轮询间隔 45s。" },
+  ];
+  return {
+    startedAt: now() - 120,
+    durationMs: 120,
+    checks,
+    summary: {
+      ok: checks.filter((c) => c.level === "ok").length,
+      warn: checks.filter((c) => c.level === "warn").length,
+      error: 0,
+      info: checks.filter((c) => c.level === "info").length,
+    },
+  };
+}
+
+function bootstrapData(): Bootstrap {
+  return {
+    app: APP,
+    prefs: PREFS,
+    targets: TARGETS,
+    library: {
+      prompts: PROMPTS,
+      activePromptId: "goblin-v02-core",
+      skillsCount: SKILLS.length,
+      userSkillsCount: 2,
+      promptsDir: "./resources/prompts",
+      skillsDir: "./resources/skills",
+    },
+    patches: PATCHES,
+    mcp: { servers: MCP, targets: MCP_TARGETS },
+    doctor: doctorReport(),
+    watch: { enabled: true, watching: 9 },
+  };
+}
+
+function runResult(action: RunResult["action"], targetId: TargetId, steps: string[], ok = true): RunResult {
+  const started = now();
+  steps.forEach((s) => pushLog("info", targetId, s));
+  return {
+    ok,
+    action,
+    targetId,
+    durationMs: now() - started + 420,
+    steps: steps.map((s) => ({ title: s, ok })),
+    log: steps.join("\n"),
+    verified: { found: ok, checked: ["~/.config"] },
+  };
+}
+
+export const demoBridge: HsBridge = {
+  async ping() { return { ok: true, version: APP.version }; },
+  async bootstrap() { await wait(30); return bootstrapData(); },
+  async targets() { return TARGETS; },
+  async inspect(targetId) {
+    const t = TARGETS.find((x) => x.id === targetId);
+    if (!t) throw new Error("未知目标: " + targetId);
+    return t;
+  },
+  async install(req: InstallRequest) {
+    statusListeners.forEach((f) => f({ label: "注入 " + req.targetId, state: "running" }));
+    await wait(320);
+    TARGETS = TARGETS.map((t) =>
+      t.id === req.targetId
+        ? { ...t, state: "installed", installedPrompt: PROMPTS.find((p) => p.id === req.promptId)?.name, points: t.points.map((p) => ({ ...p, hasBlock: true, promptName: PROMPTS.find((x) => x.id === req.promptId)?.name })) }
+        : t,
+    );
+    statusListeners.forEach((f) => f({ label: "注入 " + req.targetId, state: "ok" }));
+    return runResult("install", req.targetId, ["读取提示词", "写入注入块", "同步技能", "回读校验通过"]);
+  },
+  async uninstall(targetId) {
+    await wait(240);
+    TARGETS = TARGETS.map((t) => (t.id === targetId ? { ...t, state: "clean", installedPrompt: undefined, points: t.points.map((p) => ({ ...p, hasBlock: false, promptName: undefined })) } : t));
+    return runResult("uninstall", targetId, ["摘除注入块", "回收技能", "清理状态记录"]);
+  },
+  async repair(req) { return this.install(req); },
+  async restore(targetId) {
+    await wait(160);
+    TARGETS = TARGETS.map((t) =>
+      t.id === targetId
+        ? { ...t, state: "clean", installedPrompt: undefined, points: t.points.map((p) => ({ ...p, hasBlock: false, promptName: undefined, preview: undefined })) }
+        : t,
+    );
+    return runResult("restore", targetId, ["摘除注入块", "保留技能与状态记录"]);
+  },
+  async verify(targetId) { return runResult("verify", targetId, ["回读注入点", "标记完整性 OK"]); },
+  async restart(targetId) { return runResult("restore", targetId, ["结束客户端进程", "重新拉起 " + targetId]); },
+
+  async prompts() { return PROMPTS; },
+  async promptRead(id): Promise<PromptBody> {
+    const p = PROMPTS.find((x) => x.id === id);
+    return { id, name: p?.name || id, kind: p?.kind || "user", text: DEMO_PROMPT_TEXT[id] || "# " + (p?.name || id) + "\n" };
+  },
+  async promptWrite(id, text) {
+    PROMPTS = PROMPTS.map((p) => (p.id === id ? { ...p, chars: text.length, updatedAt: now() } : p));
+    return PROMPTS.find((p) => p.id === id)!;
+  },
+  async promptCreate(name, text) {
+    const id = "user-" + now().toString(36);
+    const meta: PromptMeta = { id, name, file: name + ".md", kind: "user", chars: text.length, desc: "自定义指令", tags: ["自定义"], recommendedFor: [], updatedAt: now() };
+    PROMPTS = [meta, ...PROMPTS];
+    return meta;
+  },
+  async promptDelete(id) { PROMPTS = PROMPTS.filter((p) => p.id !== id); return { ok: true }; },
+  async promptImport() { return null; },
+  async promptReveal() { return { ok: true }; },
+
+  async skills() { return SKILLS; },
+  async skillRead(id) { return { id, name: SKILLS.find((s) => s.id === id)?.name || id, text: DEMO_SKILL_TEXT[id] || "# " + id + "\n\n（该技能正文需在 Electron 内查看）\n" }; },
+  async skillWrite(id, text) { SKILLS = SKILLS.map((s) => (s.id === id ? { ...s, chars: text.length } : s)); return SKILLS.find((s) => s.id === id)!; },
+  async skillToggle(id, enabled) { SKILLS = SKILLS.map((s) => (s.id === id ? { ...s, enabled } : s)); return SKILLS.find((s) => s.id === id)!; },
+  async skillCreate(name, desc) {
+    const item: SkillItem = { id: "user-" + now().toString(36), name, desc, chars: 0, enabled: true, syncedTargets: [], source: "user" };
+    SKILLS = [item, ...SKILLS];
+    return item;
+  },
+  async skillDelete(id) { SKILLS = SKILLS.filter((s) => s.id !== id); return { ok: true }; },
+  async skillSync(targetId) { return runResult("sync", targetId, ["比对技能哈希", "增量复制 5 个技能"]); },
+
+  async mcp() { return { servers: MCP, targets: MCP_TARGETS }; },
+  async mcpSave(server) {
+    const merged = { ...server, id: server.id || "mcp-" + now().toString(36) };
+    MCP = MCP.some((m) => m.id === merged.id) ? MCP.map((m) => (m.id === merged.id ? merged : m)) : [...MCP, merged];
+    return merged;
+  },
+  async mcpRemove(id) { MCP = MCP.filter((m) => m.id !== id); return { ok: true }; },
+  async mcpApply(targetId) { return runResult("apply", "claude" as TargetId, ["备份原配置", "合并 mcpServers", "写入 " + targetId]); },
+
+  async patches() { return PATCHES; },
+  async patchApply(id) {
+    PATCHES = PATCHES.map((p) => (p.id === id ? { ...p, state: "applied", fromTotal: 0, toTotal: 1, backup: true } : p));
+    return runResult("apply", "dsh", ["校验 asar 完整性哈希", "等长替换锚点", "重算头部 SHA256", "原子替换文件"]);
+  },
+  async patchRevert(id) {
+    PATCHES = PATCHES.map((p) => (p.id === id ? { ...p, state: "pending", fromTotal: 1, toTotal: 0 } : p));
+    return runResult("revert", "dsh", ["从备份还原文件"]);
+  },
+  async patchPreview(id) { return PATCHES.find((p) => p.id === id)!; },
+
+  async probeList() { return PROBES; },
+  async probeCreate(req) {
+    const token = "GOBLIN-PROBE-" + Math.floor(Math.random() * 4294967295).toString(16).toUpperCase().padStart(8, "0");
+    const rec = {
+      token,
+      targetId: req?.targetId ?? ("claude" as TargetId),
+      pointFile: "~/.claude/CLAUDE.md",
+      promptId: "goblin-v02-core",
+      createdAt: now(),
+      expiresAt: now() + 30 * 60 * 1000,
+      backup: null,
+      checked: null,
+    };
+    PROBES = [rec, ...PROBES];
+    return { ...runResult("install", rec.targetId as TargetId, ["生成一次性编号", "写入托管块首行", "登记 30 分钟 TTL"]), probe: rec };
+  },
+  async probeCheck(req) {
+    const rec = PROBES.find((p) => p.token === req?.token);
+    if (!rec) return null;
+    const a = String(req?.answer || "").toUpperCase();
+    const t = String(rec.token).toUpperCase();
+    const squashed = a.replace(/[^A-Z0-9]/g, "");
+    const hit = a.includes(t) || squashed.includes(t.replace(/[^A-Z0-9]/g, ""));
+    rec.checked = {
+      at: now(),
+      verdict: {
+        hit,
+        confidence: a.includes(t) ? "exact" : hit ? "partial" : "none",
+        detail: hit ? "完整复述，注入确实送达模型" : "未命中：块在文件里，但模型没读到（或读到了没照做）",
+      },
+      excerpt: a.slice(0, 400),
+    };
+    PROBES = PROBES.map((p) => (p.token === rec.token ? { ...rec } : p));
+    return rec;
+  },
+  async probeRevoke(req) {
+    PROBES = PROBES.filter((p) => p.token !== req?.token);
+    return { ok: true };
+  },
+
+  async doctor() { return doctorReport(); },
+  async doctorExport() { return { path: "~/goblin-v02-doctor.md", content: "# 诊断报告（demo）" }; },
+
+  async setPrefs(patch) { Object.assign(PREFS, patch); return PREFS; },
+  async logs() { return LOG.slice(-300); },
+  async clearLogs() { LOG.length = 0; return { ok: true }; },
+  async setWatch(enabled) { return { enabled }; },
+  async copy() { return { ok: true }; },
+  async revealPath() { return { ok: true }; },
+  async openExternal() { return { ok: true }; },
+  async quit() { return { ok: true }; },
+
+  onLog(cb) { logListeners.add(cb); return () => logListeners.delete(cb); },
+  onStatus(cb) { statusListeners.add(cb); return () => statusListeners.delete(cb); },
+  onNotify(cb) {
+    const handler = (e: LogEntry) => cb({ level: e.level, text: e.text });
+    logListeners.add(handler as unknown as (e: LogEntry) => void);
+    return () => logListeners.delete(handler as unknown as (e: LogEntry) => void);
+  },
+  onBootstrap(cb) { bootstrapListeners.add(cb); return () => bootstrapListeners.delete(cb); },
+};
+
+// 演示模式下预热几条日志，界面首次渲染就有内容可看。
+["[init] 载入提示词清单：6 份", "[scan] Codex 注入块校验通过", "[watch] 漂移守护已启动，间隔 45s"].forEach((t, i) =>
+  pushLog(i === 2 ? "debug" : "info", "core", t),
+);

@@ -1,0 +1,336 @@
+/**
+ * 哥布林破甲 v0.2 · 共享类型契约
+ * 渲染进程与主进程（electron/engine）都以此文件为唯一事实来源。
+ * 任何 IPC 返回值必须能被这里的类型完整描述；新增字段先加类型再实现。
+ */
+
+export type TargetId =
+  | "codex"
+  | "zcode"
+  | "cursor"
+  | "opencode"
+  | "claude"
+  | "workbuddy"
+  | "workbuddy-cn"
+  | "dsh"
+  | "doubao";
+
+export type TargetState = "installed" | "partial" | "clean" | "missing" | "unknown";
+
+export type Capability = "prompt" | "skills" | "mcp" | "patch" | "restart" | "cloud";
+
+export interface InjectionPoint {
+  /** 注入点的人话名称，例如「全局记忆 AGENTS.md」 */
+  label: string;
+  /** 绝对路径（展示用，可能被 home 折叠） */
+  path: string;
+  exists: boolean;
+  /** 当前文件里是否已有本工具的注入块 */
+  hasBlock: boolean;
+  /** 是否命中更早版本（GOBLIN-INJECT / ZERO-X INJECT）的残留块 */
+  legacy: boolean;
+  bytes: number;
+  /** 注入块对应的提示词展示名 */
+  promptName?: string;
+  /** 注入块正文首行摘要 */
+  preview?: string;
+}
+
+export interface TargetView {
+  id: TargetId;
+  name: string;
+  vendor: string;
+  /** 单字图标（界面左侧圆形徽标里显示） */
+  glyph: string;
+  blurb: string;
+  /** 详情页的要点说明 */
+  notes: string[];
+  caps: Capability[];
+  state: TargetState;
+  points: InjectionPoint[];
+  skillsSynced: number;
+  skillsEnabled: number;
+  installedPrompt?: string;
+  /** 客户端进程是否在跑（会影响卸载/补丁） */
+  running?: boolean;
+  /** v0.3：该目标由哪个 PowerShell 脚本注入（null = 走内置写入） */
+  script?: string | null;
+  /** 脚本是否随包分发（false 表示缺文件，会回退内置写入） */
+  scriptAvailable?: boolean;
+  /** 脚本 param 块里识别出的参数名，体检页展示用 */
+  scriptParams?: string[];
+  /** 客户端字符上限（WorkBuddy 2000 / 豆包 12000） */
+  charLimit?: number | null;
+  /** 只能手工粘贴的目标（豆包） */
+  manual?: boolean;
+}
+
+export interface StepResult {
+  title: string;
+  ok: boolean;
+  detail?: string;
+}
+
+export interface VerifyResult {
+  found: boolean;
+  checked: string[];
+  note?: string;
+}
+
+export interface RunResult {
+  ok: boolean;
+  action: "install" | "uninstall" | "repair" | "verify" | "restore" | "sync" | "apply" | "revert";
+  targetId?: TargetId;
+  durationMs: number;
+  steps: StepResult[];
+  log: string;
+  verified?: VerifyResult;
+  error?: string;
+}
+
+export type PromptKind = "core" | "variant" | "targeted" | "user";
+
+export interface PromptMeta {
+  id: string;
+  name: string;
+  file: string;
+  kind: PromptKind;
+  chars: number;
+  desc: string;
+  tags: string[];
+  recommendedFor: TargetId[];
+  updatedAt: number;
+}
+
+export interface PromptBody {
+  id: string;
+  name: string;
+  text: string;
+  kind: PromptKind;
+}
+
+export interface SkillItem {
+  id: string;
+  name: string;
+  desc: string;
+  chars: number;
+  enabled: boolean;
+  syncedTargets: TargetId[];
+  source: "bundled" | "user";
+}
+
+export interface SkillBody {
+  id: string;
+  name: string;
+  text: string;
+}
+
+export interface McpServer {
+  id: string;
+  name: string;
+  command: string;
+  args: string[];
+  env: Record<string, string>;
+  enabled: boolean;
+}
+
+export interface McpTarget {
+  id: string;
+  label: string;
+  path: string;
+  exists: boolean;
+}
+
+export interface AnchorView {
+  from: string;
+  to: string;
+  hits: number;
+  fromLen: number;
+  toLen: number;
+  /** 等长引擎能否安全落地（长度不同会自动补空格，超过则拒改） */
+  padOk: boolean;
+}
+
+export type PatchState = "applied" | "pending" | "skipped" | "missing";
+
+export interface PatchView {
+  id: string;
+  client: string;
+  label: string;
+  detail: string;
+  file: string | null;
+  state: PatchState;
+  fromTotal: number;
+  toTotal: number;
+  running: boolean;
+  backup: boolean;
+  anchors: AnchorView[];
+  custom?: boolean;
+  error?: string;
+}
+
+export type CheckLevel = "ok" | "warn" | "error" | "info";
+
+export interface DoctorCheck {
+  id: string;
+  title: string;
+  level: CheckLevel;
+  detail: string;
+  hint?: string;
+}
+
+export interface DoctorReport {
+  startedAt: number;
+  durationMs: number;
+  checks: DoctorCheck[];
+  summary: { ok: number; warn: number; error: number; info: number };
+}
+
+export type LogLevel = "info" | "warn" | "error" | "debug" | "cmd";
+
+export interface LogEntry {
+  ts: number;
+  level: LogLevel;
+  scope: string;
+  text: string;
+}
+
+export interface StatusEvent {
+  label: string;
+  state: "idle" | "running" | "ok" | "error";
+}
+
+export type ThemeMode = "dark" | "light" | "system";
+
+export interface Prefs {
+  theme: ThemeMode;
+  accent: string;
+  autoHeal: boolean;
+  keepBackups: number;
+  minimizeToTray: boolean;
+  confirmUninstall: boolean;
+  density: "compact" | "cozy";
+}
+
+export interface AppInfo {
+  name: string;
+  version: string;
+  codename: string;
+  platform: string;
+  arch: string;
+  electron: string;
+  node: string;
+  home: string;
+  userData: string;
+  resources: string;
+  packaged: boolean;
+  demo: boolean;
+}
+
+export interface LibraryInfo {
+  prompts: PromptMeta[];
+  activePromptId: string;
+  skillsCount: number;
+  userSkillsCount: number;
+  promptsDir: string;
+  skillsDir: string;
+}
+
+export interface Bootstrap {
+  app: AppInfo;
+  prefs: Prefs;
+  targets: TargetView[];
+  library: LibraryInfo;
+  patches: PatchView[];
+  mcp: { servers: McpServer[]; targets: McpTarget[] };
+  doctor: DoctorReport;
+  watch: { enabled: boolean; watching: number; lastEvent?: { ts: number; text: string } };
+}
+
+export interface ProbeRecord {
+  token: string;
+  targetId: TargetId | null;
+  pointFile: string;
+  promptId: string;
+  createdAt: number;
+  expiresAt: number;
+  backup: string | null;
+  checked: null | {
+    at: number;
+    verdict: { hit: boolean; confidence: "exact" | "partial" | "none"; detail: string };
+    excerpt: string;
+  };
+}
+
+export interface InstallRequest {
+  targetId: TargetId;
+  promptId: string;
+}
+
+export interface HsBridge {
+  ping(): Promise<{ ok: boolean; version: string }>;
+  bootstrap(): Promise<Bootstrap>;
+  targets(): Promise<TargetView[]>;
+  inspect(targetId: TargetId): Promise<TargetView>;
+  install(req: InstallRequest): Promise<RunResult>;
+  uninstall(targetId: TargetId): Promise<RunResult>;
+  repair(req: InstallRequest): Promise<RunResult>;
+  /** 只摘注入块，保留技能与状态记录（旧版称「装回原始记忆」） */
+  restore(targetId: TargetId): Promise<RunResult>;
+  verify(targetId: TargetId): Promise<RunResult>;
+  restart(targetId: TargetId): Promise<RunResult>;
+
+  prompts(): Promise<PromptMeta[]>;
+  promptRead(id: string): Promise<PromptBody>;
+  promptWrite(id: string, text: string): Promise<PromptMeta>;
+  promptCreate(name: string, text: string): Promise<PromptMeta>;
+  promptDelete(id: string): Promise<{ ok: boolean }>;
+  promptImport(): Promise<PromptMeta | null>;
+  promptReveal(id: string): Promise<{ ok: boolean }>;
+
+  skills(): Promise<SkillItem[]>;
+  skillRead(id: string): Promise<SkillBody>;
+  skillWrite(id: string, text: string): Promise<SkillItem>;
+  skillToggle(id: string, enabled: boolean): Promise<SkillItem>;
+  skillCreate(name: string, desc: string): Promise<SkillItem>;
+  skillDelete(id: string): Promise<{ ok: boolean }>;
+  skillSync(targetId: TargetId): Promise<RunResult>;
+
+  probeList(): Promise<ProbeRecord[]>;
+  probeCreate(req: { targetId: TargetId; pointKey?: string }): Promise<RunResult & { probe: ProbeRecord | null }>;
+  probeCheck(req: { token: string; answer: string }): Promise<ProbeRecord | null>;
+  probeRevoke(req: { token: string }): Promise<{ ok: boolean }>;
+
+  mcp(): Promise<{ servers: McpServer[]; targets: McpTarget[] }>;
+  mcpSave(server: McpServer): Promise<McpServer>;
+  mcpRemove(id: string): Promise<{ ok: boolean }>;
+  mcpApply(targetId: string): Promise<RunResult>;
+
+  patches(): Promise<PatchView[]>;
+  patchApply(id: string): Promise<RunResult>;
+  patchRevert(id: string): Promise<RunResult>;
+  patchPreview(id: string): Promise<PatchView>;
+
+  doctor(): Promise<DoctorReport>;
+  doctorExport(): Promise<{ path: string; content: string }>;
+
+  setPrefs(patch: Partial<Prefs>): Promise<Prefs>;
+  logs(): Promise<LogEntry[]>;
+  clearLogs(): Promise<{ ok: boolean }>;
+  setWatch(enabled: boolean): Promise<{ enabled: boolean }>;
+  copy(text: string): Promise<{ ok: boolean }>;
+  revealPath(path: string): Promise<{ ok: boolean }>;
+  openExternal(url: string): Promise<{ ok: boolean }>;
+  quit(): Promise<{ ok: boolean }>;
+
+  onLog(cb: (entry: LogEntry) => void): () => void;
+  onStatus(cb: (ev: StatusEvent) => void): () => void;
+  onNotify(cb: (ev: { level: LogLevel; text: string }) => void): () => void;
+  onBootstrap(cb: (data: Bootstrap) => void): () => void;
+}
+
+declare global {
+  interface Window {
+    hs: HsBridge;
+  }
+}

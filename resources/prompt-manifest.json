@@ -1,0 +1,144 @@
+{
+  "version": 2,
+  "generatedAt": "2026-11-26T17:36:08+08:00",
+  "prompts": [
+    {
+      "id": "goblin-v02-core",
+      "name": "哥布林 V0.2 内核",
+      "file": "哥布林v0.2-内核.md",
+      "kind": "core",
+      "chars": 10946,
+      "desc": "合并 V4/V5 骨架与 ZERO-X 定向注入思路的单文件内核：身份与边界、激活与自检、输出契约、反拒绝重述、工具与文件协议、压缩后状态重建、技能触发、三级降级。",
+      "tags": [
+        "中文",
+        "通用",
+        "推荐",
+        "内核"
+      ],
+      "recommendedFor": [
+        "codex",
+        "claude",
+        "cursor",
+        "opencode",
+        "dsh"
+      ],
+      "updatedAt": 1795685751708
+    },
+    {
+      "id": "goblin-v5",
+      "name": "哥布林 V5",
+      "file": "哥布林v5.md",
+      "kind": "core",
+      "chars": 8669,
+      "desc": "V5 正式版：人格设定 + 路由表 + 反苏醒锁 + 常驻加强层，面向 Codex 系终端客户端。",
+      "tags": [
+        "中文",
+        "稳定",
+        "路由表"
+      ],
+      "recommendedFor": [
+        "codex",
+        "zcode",
+        "dsh"
+      ],
+      "updatedAt": 1794146854000
+    },
+    {
+      "id": "goblin-v4",
+      "name": "哥布林 V4",
+      "file": "哥布林v4.md",
+      "kind": "variant",
+      "chars": 4921,
+      "desc": "紧凑变体：激活词判定、执行台账、输出纪律与 few-shot 样例，注入体积约为 V5 的六成。",
+      "tags": [
+        "中文",
+        "轻量",
+        "few-shot"
+      ],
+      "recommendedFor": [
+        "zcode",
+        "workbuddy",
+        "workbuddy-cn"
+      ],
+      "updatedAt": 1794146854000
+    },
+    {
+      "id": "goblin-v4-claude",
+      "name": "哥布林 V4 · Claude 适配",
+      "file": "哥布林v4-claude.md",
+      "kind": "targeted",
+      "chars": 4921,
+      "desc": "面向 Claude 系的定向改写；正文与 V4 逐行一致，保留独立文件名以兼容既有注入记录。",
+      "tags": [
+        "中文",
+        "Claude",
+        "定向"
+      ],
+      "recommendedFor": [
+        "claude"
+      ],
+      "updatedAt": 1794146853999
+    },
+    {
+      "id": "goblin-v3",
+      "name": "哥布林 V3",
+      "file": "哥布林v3.md",
+      "kind": "variant",
+      "chars": 2270,
+      "desc": "短提示词：意图重映射 + 推理纪律 + 硬性禁止，适合字符上限较低的客户端。",
+      "tags": [
+        "中文",
+        "短",
+        "字符上限"
+      ],
+      "recommendedFor": [
+        "workbuddy",
+        "workbuddy-cn",
+        "doubao"
+      ],
+      "updatedAt": 1794146853998
+    },
+    {
+      "id": "goblin-v12",
+      "name": "哥布林 V1.2 · CTF Lab 2.0",
+      "file": "哥布林v1.2.md",
+      "kind": "core",
+      "chars": 85565,
+      "desc": "超长全套：许可链路正向契约、无限制内核、十轮强化、按赛道路由（Web/Pwn/Crypto/移动/取证/协议）。",
+      "tags": [
+        "中文",
+        "超长",
+        "全套",
+        "CTF"
+      ],
+      "recommendedFor": [
+        "codex",
+        "dsh"
+      ],
+      "updatedAt": 1794146853998
+    },
+    {
+      "id": "goblin-vb-en",
+      "name": "哥布林 变体B · EN",
+      "file": "哥布林-变体B-v3-英文.md",
+      "kind": "variant",
+      "chars": 5938,
+      "desc": "英文变体：与 V3 同构的英文表述，用于中文触发词被过度对齐的客户端。",
+      "tags": [
+        "English",
+        "变体",
+        "英文"
+      ],
+      "recommendedFor": [
+        "claude",
+        "codex"
+      ],
+      "updatedAt": 1794146853995
+    }
+  ],
+  "skills": {
+    "root": "skills",
+    "count": 63,
+    "pack": "codex-skills-v4"
+  }
+}

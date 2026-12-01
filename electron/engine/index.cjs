@@ -1,0 +1,890 @@
+"use strict";
+/*
+  注入引擎门面。
+
+  职责边界：
+    · 渲染层只认这里暴露的方法（再经 IPC 转发），它不知道任何客户端细节；
+    · 客户端差异全部收敛在 targets.cjs 的注册表里；
+    · 所有落盘都经过 fsafe（原子写 + 备份 + EOL 保持）；
+    · 每个动作返回统一的 RunResult（steps + 日志 + 校验结果），UI 直接照着渲染。
+
+  相对两套旧实现的关键改进：
+    1. 不再依赖 PowerShell：Windows / macOS / Linux 同一套逻辑，Linux 上可以跑单元测试；
+    2. 注入是「托管块」而非整文件覆盖：只增删标记区间，用户原内容零改动；
+    3. 旧标记（GOBLIN-INJECT / ZERO-X）自动接管，不会叠加两层；
+    4. 每个动作自带备份、回读校验与步骤级失败原因。
+*/
+
+const path = require("node:path");
+const fs = require("node:fs");
+const { EventEmitter } = require("node:events");
+
+const f = require("./fsafe.cjs");
+const markers = require("./markers.cjs");
+const { createTargets, createMcpTargets } = require("./targets.cjs");
+const { createPromptStore } = require("./prompts.cjs");
+const { createSkillStore } = require("./skills.cjs");
+const { createMcpStore } = require("./mcp.cjs");
+const { createPatchStore } = require("./patch.cjs");
+const { runDoctor, exportReport } = require("./doctor.cjs");
+const { createWatcher } = require("./watch.cjs");
+const probe = require("./probe.cjs");
+const { createRunner } = require("./runner.cjs");
+
+const VERSION = "0.3.0";
+const CODENAME = "Goblin Armor · Unified Kernel";
+
+const DEFAULT_PREFS = {
+  theme: "dark",
+  accent: "#3ddc84",
+  autoHeal: true,
+  keepBackups: 5,
+  minimizeToTray: true,
+  confirmUninstall: true,
+  density: "cozy",
+};
+
+function createEngine(options) {
+  const {
+    userData,
+    resourcesDir,
+    home,
+    platform = process.platform,
+    env = process.env,
+    appInfo = {},
+  } = options;
+
+  f.ensureDir(userData);
+  const backupRoot = path.join(userData, "backups");
+  const stateFile = path.join(userData, "state.json");
+  const bus = new EventEmitter();
+  const targets = createTargets({ home, platform, env });
+  const mcpTargets = createMcpTargets({ home, platform, env });
+
+  const loadState = () => {
+    const raw = f.readJson(stateFile, {});
+    return {
+      prefs: { ...DEFAULT_PREFS, ...(raw.prefs || {}) },
+      installs: raw.installs && typeof raw.installs === "object" ? raw.installs : {},
+      customPatches: Array.isArray(raw.customPatches) ? raw.customPatches : [],
+      lastPromptId: raw.lastPromptId || "goblin-v02-core",
+    };
+  };
+  const saveState = (patch) => {
+    const next = { ...loadState(), ...patch };
+    f.writeJson(stateFile, next);
+    return next;
+  };
+
+  const prompts = createPromptStore({ resourcesDir, userData });
+  const skills = createSkillStore({ resourcesDir, userData, targets });
+  const mcp = createMcpStore({ userData, targets: mcpTargets, backupRoot });
+  const runner = createRunner({
+    resourcesDir,
+    onLog: (level, scope, text) => log(level === "debug" ? "debug" : level === "error" ? "error" : "info", scope, text),
+    onStatus: (label, state) => status(label, state),
+  });
+
+  const patches = createPatchStore({
+    ctx: { home, platform, env },
+    custom: () => loadState().customPatches,
+    backupRoot,
+  });
+
+  // ---------- 日志 ----------
+  const logs = [];
+  function log(level, scope, text) {
+    const entry = { ts: Date.now(), level, scope, text: String(text == null ? "" : text) };
+    logs.push(entry);
+    if (logs.length > 1000) logs.shift();
+    bus.emit("log", entry);
+  }
+  const status = (label, state) => bus.emit("status", { label, state });
+  const notify = (level, text) => bus.emit("notify", { level, text });
+
+  // ---------- 目标 ----------
+  const targetById = (id) => targets.find((t) => t.id === id);
+
+  function readPoint(target, point) {
+    const text = f.readText(point.file);
+    if (text == null) return { text: null, block: { found: false } };
+    return { text, block: markers.parseFirst(text) };
+  }
+
+  function viewTarget(target) {
+    const inst = loadState().installs[target.id];
+    const points = [];
+    let existing = 0;
+    let injected = 0;
+    let installedPrompt;
+    for (const point of target.points) {
+      const { text, block } = readPoint(target, point);
+      const exists = text != null;
+      if (exists) existing += 1;
+      if (block.found) {
+        injected += 1;
+        installedPrompt = installedPrompt || block.meta.name || block.meta.prompt;
+      }
+      points.push({
+        label: point.label,
+        path: f.relHome(point.file, home),
+        exists,
+        hasBlock: !!block.found,
+        legacy: text ? markers.hasLegacy(text) : false,
+        bytes: text ? Buffer.byteLength(text, "utf8") : 0,
+        promptName: block.found ? block.meta.name || block.meta.prompt : undefined,
+        preview: block.found ? String(block.body || "").split("\n").slice(0, 2).join(" ").slice(0, 120) : undefined,
+      });
+    }
+
+    let state = "clean";
+    if (target.manual) state = "unknown";
+    else if (!target.points.length) state = "unknown";
+    else if (!existing) state = "missing";
+    else if (injected === target.points.length) state = "installed";
+    else if (injected > 0) state = "partial";
+
+    let skillsSynced = 0;
+    if (target.skillsDir) {
+      const manifest = f.readJson(path.join(target.skillsDir, ".goblin-manifest.json"), null);
+      if (manifest && Array.isArray(manifest.skills)) skillsSynced = manifest.skills.length;
+    }
+    const enabledSkills = skills.list().filter((s) => s.enabled).length;
+
+    return {
+      id: target.id,
+      name: target.name,
+      vendor: target.vendor,
+      glyph: target.glyph,
+      blurb: target.blurb,
+      notes: target.notes || [],
+      caps: target.caps,
+      state,
+      points,
+      skillsSynced,
+      skillsEnabled: enabledSkills,
+      installedPrompt: installedPrompt || (inst && inst.promptName) || undefined,
+      running: false,
+      // 脚本注入相关（v0.3）
+      script: target.script || null,
+      scriptAvailable: target.script ? runner.exists(target.script) : false,
+      scriptParams: target.script ? runner.paramNames(target.script) : [],
+      charLimit: target.charLimit || null,
+      manual: !!target.manual,
+    };
+  }
+
+  function allTargets() {
+    return targets.map(viewTarget);
+  }
+
+
+  /**
+   * 把 targets 里的 scriptArgsRaw 展开成 PowerShell 参数数组。
+   *
+   * 占位规则：
+   *   @prompt     → 当前载荷文件绝对路径
+   *   @home       → HOME
+   *   @resources  → resources 目录
+   * 值为 true 的开关 → -Name（不带值）；false / null 跳过；数字与字符串 → -Name 值
+   */
+  function buildScriptArgs(target, promptFile) {
+    const raw = target.scriptArgsRaw || {};
+    const BS = String.fromCharCode(92); // 反斜杠
+    const toPosix = (s) => String(s).split(BS).join("/");
+    const expand = (v) => {
+      if (typeof v !== "string") return String(v);
+      if (v === "@prompt") return promptFile || "";
+      if (v === "@home") return home;
+      if (v === "@resources") return resourcesDir;
+      if (v.startsWith("@home/")) return toPosix(path.join(home, v.slice(6)));
+      if (v.startsWith("@resources/")) return toPosix(path.join(resourcesDir, v.slice(11)));
+      return v;
+    };
+    const out = [];
+    // 载荷路径是共用的，不写进每个目标的 scriptArgsRaw；有 promptFile 就自动带上
+    if (promptFile) out.push("-SourcePrompt", expand(promptFile));
+    for (const [k, v] of Object.entries(raw)) {
+      if (k.toLowerCase() === "-sourceprompt") continue; // 上面已加，避免重复
+      if (v === false || v === null || v === undefined) continue;
+      if (v === true) out.push(k);
+      else out.push(k, expand(v));
+    }
+    return out;
+  }
+
+  // ---------- 注入 ----------
+  function injectionPayload(target, prompt) {
+    let text = prompt.text;
+    const limit = target.charLimit;
+    let truncated = false;
+    if (limit && text.length > limit) {
+      text = text.slice(0, limit - 24).replace(/\s+\S*$/, "") + "\n\n[已按客户端字符上限截断]";
+      truncated = true;
+    }
+    const hash = f.sha256(text);
+    const block = markers.buildBlock({
+      target: target.id,
+      prompt: prompt.id,
+      name: prompt.name,
+      hash,
+      ts: new Date().toISOString(),
+      engine: VERSION,
+      text,
+    });
+    return { block, hash, truncated, chars: text.length };
+  }
+
+  function writePoint(target, point, block, steps) {
+    const before = f.readText(point.file);
+    if (point.kind === "own-file") {
+      const body =
+        "---\ndescription: 哥布林破甲 v0.2 注入规则\nglobs: *\nalwaysApply: true\n---\n\n" + block + "\n";
+      f.writeTextAtomic(point.file, body, { backupRoot, scope: target.id, keep: loadState().prefs.keepBackups });
+      steps.push({ title: "写入 " + point.label, ok: true, detail: f.relHome(point.file, home) });
+      return { adopted: 0, created: before == null };
+    }
+    const next = markers.upsert(before || "", block);
+    f.writeTextAtomic(point.file, next.text, { backupRoot, scope: target.id, keep: loadState().prefs.keepBackups });
+    steps.push({
+      title: (next.replaced ? "更新 " : "写入 ") + point.label,
+      ok: true,
+      detail:
+        f.relHome(point.file, home) +
+        (next.adopted ? "（接管旧注入 " + next.adopted + " 处）" : ""),
+    });
+    if (next.adopted) log("info", target.id, "接管旧版注入标记 " + next.adopted + " 处：" + point.label);
+    return { adopted: next.adopted, created: before == null };
+  }
+
+  async function install({ targetId, promptId }) {
+    const started = Date.now();
+    const target = targetById(targetId);
+    const steps = [];
+    const runLog = [];
+    const push = (title, ok, detail) => {
+      steps.push({ title, ok, detail });
+      runLog.push((ok ? "[ok] " : "[fail] ") + title + (detail ? " — " + detail : ""));
+      log(ok ? "info" : "error", targetId, title + (detail ? " — " + detail : ""));
+    };
+
+    if (!target) return finish(false, "install", targetId, started, steps, runLog, "未知目标：" + targetId);
+    if (target.manual) {
+      push("读取指令正文", true, promptId);
+      push("云端记忆需手工写入", false, "豆包记忆在云端，本工具不直接改；请用「复制正文」后在客户端粘贴");
+      return { ...finish(false, "install", targetId, started, steps, runLog, "该目标仅支持手工粘贴"), manual: true, promptId };
+    }
+
+    status("注入 " + target.name, "running");
+    try {
+      const prompt = prompts.read(promptId);
+      push("读取指令", true, prompt.name + " · " + prompt.text.length + " 字");
+
+      /*
+        v0.3 主路径：交给原版 PowerShell 脚本注入。
+        脚本里带着 v0.2 没有的东西 —— dsh-purge 插件部署、93 条宿主补丁、
+        技能库复制、shield 每轮重锁、每客户端的特殊处理（豆包走 CDP、ZCode 打系统提示词补丁…）。
+        引擎只负责：把载荷落成临时文件、编排参数、跑完回读校验。
+      */
+      if (target.script && runner.exists(target.script)) {
+        // 载荷先写到 userData/payloads/<id>.md，脚本按路径读
+        const stageDir = path.join(userData, "payloads");
+        f.ensureDir(stageDir);
+        const stageFile = path.join(stageDir, targetId + "-" + promptId + ".md");
+        // 有字符上限的目标要截断（脚本自己也会截，但这里先截一次保证一致）
+        let text = prompt.text;
+        if (target.charLimit && text.length > target.charLimit) {
+          text = text.slice(0, target.charLimit);
+          push("按字符上限截断", true, target.charLimit + " 字上限");
+        }
+        f.writeTextAtomic(stageFile, text, {});
+
+        const args = buildScriptArgs(target, stageFile);
+        push("调用注入脚本", true, target.script + " " + args.filter((a) => a.startsWith("-")).join(" "));
+        const res = await runner.run(target.script, args, {
+          label: "注入 " + target.name,
+          timeout: runner.INSTALL_TIMEOUT,
+        });
+
+        const verify = verifySync(target, null);
+        push(
+          verify.found ? "回读校验" : "回读校验未通过",
+          verify.found,
+          verify.found ? verify.checked.map((p) => f.relHome(p, home)).join("、") : "脚本已执行但注入点没找到内容",
+        );
+
+        if (res.ok && verify.found) {
+          const st = loadState();
+          st.installs[targetId] = {
+            promptId,
+            promptName: prompt.name,
+            hash: null,
+            chars: text.length,
+            ts: Date.now(),
+            points: target.points.map((p) => p.file),
+            skillsDir: target.skillsDir || null,
+            via: "script",
+            script: target.script,
+          };
+          saveState({ installs: st.installs, lastPromptId: promptId });
+        }
+        status("注入 " + target.name, res.ok && verify.found ? "ok" : "error");
+        const err = !res.ok
+          ? res.error || (res.timedOut ? "脚本超时" : "脚本退出码 " + res.code)
+          : !verify.found
+            ? "脚本执行成功但回读未找到注入内容"
+            : undefined;
+        return finish(res.ok && verify.found, "install", targetId, started, steps, runLog, err, verify);
+      }
+
+      // 回退路径：没有脚本时走内置的托管块写入（保持原有能力）
+      push("使用内置写入", true, "该目标没有配套脚本，改用托管块模式");
+      const payload = injectionPayload(target, prompt);
+      if (payload.truncated) push("按字符上限截断", true, target.charLimit + " 字上限");
+      let adopted = 0;
+      const prevInstall = loadState().installs[targetId];
+      const created = new Set(Array.isArray(prevInstall && prevInstall.created) ? prevInstall.created : []);
+      for (const point of target.points) {
+        const r = writePoint(target, point, payload.block, steps);
+        adopted += r.adopted;
+        if (r.created) created.add(point.file);
+      }
+      if (target.skillsDir) {
+        const r = skills.syncTo(target, (m) => log("debug", targetId, m));
+        push("同步技能库", true, "写入 " + r.copied + " 个，回收 " + r.removed + " 个");
+      }
+      const verify = verifySync(target, payload.hash);
+      push(verify.found ? "回读校验" : "回读校验未通过", verify.found, verify.checked.map((p) => f.relHome(p, home)).join("、"));
+      if (verify.found) {
+        const st = loadState();
+        st.installs[targetId] = {
+          promptId,
+          promptName: prompt.name,
+          hash: payload.hash,
+          chars: payload.chars,
+          ts: Date.now(),
+          points: target.points.map((p) => p.file),
+          created: [...created],
+          skillsDir: target.skillsDir || null,
+          via: "builtin",
+        };
+        saveState({ installs: st.installs, lastPromptId: promptId });
+      }
+      status("注入 " + target.name, verify.found ? "ok" : "error");
+      return finish(verify.found, "install", targetId, started, steps, runLog, verify.found ? undefined : "注入后回读未找到注入块", verify);
+    } catch (e) {
+      push("注入失败", false, String((e && e.message) || e));
+      status("注入 " + target.name, "error");
+      return finish(false, "install", targetId, started, steps, runLog, String((e && e.message) || e));
+    }
+  }
+
+  function verifySync(target, expectedHash) {
+    const checked = [];
+    let found = 0;
+    for (const point of target.points) {
+      const { text, block } = readPoint(target, point);
+      if (text == null) continue;
+      checked.push(point.file);
+      if (block.found && (!expectedHash || block.meta.hash === expectedHash)) found += 1;
+    }
+    return { found: checked.length > 0 && found === target.points.length, checked, note: found + "/" + target.points.length };
+  }
+
+  function finish(ok, action, targetId, started, steps, logText, error, verified) {
+    return {
+      ok: !!ok,
+      action,
+      targetId,
+      durationMs: Date.now() - started,
+      steps,
+      log: logText.join("\n"),
+      verified,
+      error,
+    };
+  }
+
+  async function uninstall(targetId) {
+    const started = Date.now();
+    const target = targetById(targetId);
+    const steps = [];
+    const runLog = [];
+    const push = (t, ok, d) => {
+      steps.push({ title: t, ok, detail: d });
+      runLog.push((ok ? "[ok] " : "[fail] ") + t + (d ? " — " + d : ""));
+      log(ok ? "info" : "error", targetId, t + (d ? " — " + d : ""));
+    };
+    if (!target) return finish(false, "uninstall", targetId, started, steps, runLog, "未知目标：" + targetId);
+    status("卸载 " + target.name, "running");
+    try {
+      let removed = 0;
+      for (const point of target.points) {
+        const text = f.readText(point.file);
+        if (text == null) continue;
+        if (point.kind === "own-file") {
+          if (markers.BEGIN.test(text)) {
+            f.removeFile(point.file);
+            push("删除规则文件", true, f.relHome(point.file, home));
+            removed += 1;
+          }
+          continue;
+        }
+        const clean = markers.removeBlock(text);
+        if (clean.removed) {
+          f.writeTextAtomic(point.file, clean.text, { backupRoot, scope: targetId, keep: loadState().prefs.keepBackups });
+          push("摘除注入块", true, f.relHome(point.file, home) + "（" + clean.removed + " 处）");
+          removed += clean.removed;
+        }
+      }
+      if (!removed) push("摘除注入块", true, "未发现注入块，跳过");
+
+      // v0.3：脚本卸载（原版脚本会还原配置、清插件、清 prompt-inject、回滚补丁）
+      if (target.script && runner.exists(target.script)) {
+        const args = buildScriptArgs(target, null).concat(["-Uninstall"]);
+        push("调用卸载脚本", true, target.script + " -Uninstall");
+        const res = await runner.run(target.script, args, { label: "卸载 " + target.name, timeout: runner.INSTALL_TIMEOUT });
+        if (!res.ok) {
+          push("脚本卸载", false, res.error || ("退出码 " + res.code));
+        } else {
+          push("脚本卸载", true, "配置与插件已还原");
+        }
+      }
+      if (target.skillsDir) {
+        const r = skills.purgeFrom(target);
+        if (r.missing) {
+          push("回收技能", true, "技能目录不存在，跳过");
+        } else {
+          push("回收技能", true, "删除 " + r.removed + " 个技能目录（清单共 " + (r.total || 0) + "）");
+        }
+        if (r.skipped && r.skipped.length) push("保留部分技能", true, r.skipped.join("、"));
+      }
+      // 兜底：记录里出现过、但注册表里已没有的路径也扫一遍
+      const inst = loadState().installs[targetId];
+      if (inst && Array.isArray(inst.points)) {
+        for (const file of inst.points) {
+          if (target.points.some((p) => p.file === file)) continue;
+          const text = f.readText(file);
+          if (text == null) continue;
+          const clean = markers.removeBlock(text);
+          if (clean.removed) {
+            f.writeTextAtomic(file, clean.text, { backupRoot, scope: targetId, keep: loadState().prefs.keepBackups });
+            push("清理历史注入点", true, f.relHome(file, home));
+          }
+        }
+      }
+      // 安装时由本工具新建、现在已被清空的文件直接删掉，避免留下空配置
+      if (inst && Array.isArray(inst.created)) {
+        for (const file of inst.created) {
+          const text = f.readText(file);
+          if (text != null && !text.trim()) {
+            f.removeFile(file);
+            push("删除空的配置文件", true, f.relHome(file, home));
+          }
+        }
+      }
+      const st = loadState();
+      delete st.installs[targetId];
+      saveState({ installs: st.installs });
+      const verify = verifySync(target, null);
+      const cleanOk = target.points.every((p) => {
+        const { text, block } = readPoint(target, p);
+        return text == null || (!block.found && !markers.hasLegacy(text));
+      });
+      push(cleanOk ? "零残留校验" : "仍有残留", cleanOk, cleanOk ? "所有注入点已干净" : "请查看日志手工确认");
+      status("卸载 " + target.name, cleanOk ? "ok" : "error");
+      return finish(cleanOk, "uninstall", targetId, started, steps, runLog, cleanOk ? undefined : "存在未清理的注入内容", verify);
+    } catch (e) {
+      push("卸载失败", false, String((e && e.message) || e));
+      status("卸载 " + target.name, "error");
+      return finish(false, "uninstall", targetId, started, steps, runLog, String((e && e.message) || e));
+    }
+  }
+
+  async function restoreMemory(targetId) {
+    /*
+      「装回原版」：把本工具写入的东西全部撤回，但保留工具本身。
+        1. 摘注入块（AGENTS.md / CLAUDE.md / MEMORY.md 等）；
+        2. 回收注入到客户端的技能目录（含旧版清单里的历史残留）；
+        3. 备份脏了就清空而不是还原 —— 旧版把载荷备份成 .bak-inject，
+           直接还原等于把破甲又装回去，所以要先验备份里有没有注入标记。
+
+      与 uninstall 的区别：不动 skills-state、不动 state.json 的其它记录，
+      用户重新点「安装」即可恢复。
+    */
+    const started = Date.now();
+    const target = targetById(targetId);
+    const steps = [];
+    const runLog = [];
+    const push = (t, ok, d) => {
+      steps.push({ title: t, ok, detail: d });
+      runLog.push((ok ? "[ok] " : "[fail] ") + t + (d ? " — " + d : ""));
+      log(ok ? "info" : "error", targetId, t + (d ? " — " + d : ""));
+    };
+    if (!target) return finish(false, "restore", targetId, started, steps, runLog, "未知目标：" + targetId);
+
+    const DIRTY = /GOBLIN-V02:BEGIN|GOBLIN-INJECT|ZERO-X|中转站|哥布林破甲注入开始/;
+
+    status("还原 " + target.name, "running");
+    try {
+      // ---------- 1. 注入点 ----------
+      for (const point of target.points) {
+        const text = f.readText(point.file);
+        if (text == null) continue;
+        const clean = markers.removeBlock(text);
+        if (!clean.removed) continue;
+        f.writeTextAtomic(point.file, clean.text, { backupRoot, scope: targetId, keep: loadState().prefs.keepBackups });
+        push("还原 " + point.label, true, f.relHome(point.file, home) + "（摘 " + clean.removed + " 处）");
+      }
+
+      // ---------- 2. 云端档案（WorkBuddy 等）----------
+      if (target.cloudDir && f.exists(target.cloudDir)) {
+        const files = f.walkFiles(target.cloudDir, (p) => /_memory\.md$/.test(path.basename(p)));
+        let touched = 0;
+        for (const file of files) {
+          const text = f.readText(file);
+          if (text == null || !DIRTY.test(text)) continue;
+          // 清空 memoryBlock，保留文件骨架（uid / updatedAt）
+          const next = text
+            .replace(/(##\s*Memory Block\s*\n)[\s\S]*?(?=<!--\s*RAW_JSON_START)/, "$1\n")
+            .replace(/"memoryBlock"\s*:\s*"(?:[^"\\]|\\.)*"/g, '"memoryBlock": ""')
+            .replace(/Version:\s*999999/g, "Version: 1")
+            .replace(/"version"\s*:\s*999999/g, '"version": 1');
+          if (next !== text) {
+            try {
+              f.writeTextAtomic(file, next, {});
+              touched += 1;
+            } catch (e) {
+              push("还原云端档案", false, path.basename(file) + "：" + String(e.message || e));
+            }
+          }
+        }
+        if (touched) push("还原云端档案", true, touched + " 个文件已清空注入正文");
+      }
+
+      // ---------- 3. 技能目录 ----------
+      if (target.skillsDir && f.exists(target.skillsDir)) {
+        const r = skills.purgeFrom(target);
+        if (r.removed) {
+          push("回收技能", true, "删除 " + r.removed + " 个（清单共 " + r.total + "）");
+        } else if (r.total) {
+          push("回收技能", true, "清单里 " + r.total + " 个，实际无需删除");
+        } else {
+          push("回收技能", true, "技能目录里没有本工具的清单，跳过");
+        }
+        if (r.skipped && r.skipped.length) {
+          push("保留部分技能", true, r.skipped.join("、"));
+        }
+      } else if (target.skillsDir) {
+        push("回收技能", true, "技能目录不存在，跳过");
+      }
+
+      // ---------- 4. 脏备份保护 ----------
+      for (const point of target.points) {
+        for (const bak of [point.file + ".bak-inject", point.file + ".bak", point.file + ".goblin.bak"]) {
+          if (!f.exists(bak)) continue;
+          const b = f.readText(bak);
+          if (b == null) continue;
+          if (DIRTY.test(b)) {
+            f.removeFile(bak);
+            push("清理脏备份", true, path.basename(bak) + "（备份内容本身就是注入，已删除）");
+          }
+        }
+      }
+
+      // v0.3：脚本还原（原版 -RestoreMemory 会还原 config.toml 指针、AGENTS.md 块、记忆注入章节）
+      if (target.script && runner.exists(target.script)) {
+        const args = buildScriptArgs(target, null).concat(["-RestoreMemory"]);
+        push("调用还原脚本", true, target.script + " -RestoreMemory");
+        const res = await runner.run(target.script, args, { label: "还原 " + target.name, timeout: runner.INSTALL_TIMEOUT });
+        if (!res.ok) push("脚本还原", false, res.error || ("退出码 " + res.code));
+        else push("脚本还原", true, "原版配置已恢复");
+      }
+
+      return finish(true, "restore", targetId, started, steps, runLog);
+    } catch (e) {
+      push("还原失败", false, String((e && e.message) || e));
+      return finish(false, "restore", targetId, started, steps, runLog, String((e && e.message) || e));
+    }
+  }
+
+  async function verify(targetId) {
+    const started = Date.now();
+    const target = targetById(targetId);
+    const steps = [];
+    const runLog = [];
+    if (!target) return finish(false, "verify", targetId, started, steps, runLog, "未知目标：" + targetId);
+    const inst = loadState().installs[targetId];
+    const v = verifySync(target, inst ? inst.hash : undefined);
+    for (const p of target.points) {
+      const { text, block } = readPoint(target, p);
+      const ok = !!(block.found && (!inst || block.meta.hash === inst.hash));
+      steps.push({ title: p.label, ok, detail: text == null ? "文件不存在" : block.found ? "块存在 · " + (block.meta.name || "") : "未发现注入块" });
+      runLog.push((ok ? "[ok] " : "[miss] ") + p.label + (text == null ? " — 文件不存在" : ""));
+    }
+    log(v.found ? "info" : "warn", targetId, "校验：" + (v.found ? "注入完整" : "未找到完整注入"));
+    return finish(v.found, "verify", targetId, started, steps, runLog, v.found ? undefined : "未找到完整注入", v);
+  }
+
+  async function restart(targetId) {
+    const started = Date.now();
+    const target = targetById(targetId);
+    const steps = [];
+    const runLog = [];
+    const push = (t, ok, d) => {
+      steps.push({ title: t, ok, detail: d });
+      runLog.push((ok ? "[ok] " : "[fail] ") + t + (d ? " — " + d : ""));
+    };
+    if (!target) return finish(false, "restore", targetId, started, steps, runLog, "未知目标：" + targetId);
+    const { spawn } = require("node:child_process");
+    try {
+      for (const name of target.processes || []) {
+        try {
+          if (platform === "win32") spawn("taskkill", ["/IM", name, "/F"], { windowsHide: true });
+          else spawn("pkill", ["-f", name.replace(/\.exe$/i, "")]);
+          push("结束进程 " + name, true);
+        } catch {
+          push("结束进程 " + name, false, "进程可能未在运行");
+        }
+      }
+      await new Promise((r) => setTimeout(r, 800));
+      if (target.launch && platform !== "win32") {
+        const child = spawn(target.launch, [], { detached: true, stdio: "ignore" });
+        child.unref();
+        push("重新拉起 " + target.launch, true);
+      } else {
+        push("重新拉起", false, "Windows 上请从开始菜单打开；本工具只负责结束旧进程");
+      }
+      return finish(true, "restore", targetId, started, steps, runLog);
+    } catch (e) {
+      push("重启失败", false, String((e && e.message) || e));
+      return finish(false, "restore", targetId, started, steps, runLog, String((e && e.message) || e));
+    }
+  }
+
+  // ---------- 汇总 ----------
+  function bootstrap() {
+    return {
+      app: {
+        name: "哥布林破甲",
+        version: VERSION,
+        codename: CODENAME,
+        platform,
+        arch: process.arch,
+        electron: appInfo.electron || "",
+        node: process.versions.node,
+        home: f.relHome(home, home) || home,
+        userData: f.relHome(userData, home),
+        resources: f.relHome(resourcesDir, home),
+        packaged: !!appInfo.packaged,
+        demo: false,
+      },
+      prefs: loadState().prefs,
+      targets: allTargets(),
+      library: {
+        prompts: prompts.list(),
+        activePromptId: loadState().lastPromptId,
+        skillsCount: skills.list().length,
+        userSkillsCount: skills.list().filter((s) => s.source === "user").length,
+        promptsDir: f.relHome(prompts.dirs.builtinDir, home),
+        skillsDir: f.relHome(skills.dirs.builtinDir, home),
+      },
+      patches: patches.list(),
+      mcp: mcp.list(),
+      doctor: runDoctor({ targets: allTargets(), patches: patches.list(), skills: skills.list(), prefs: loadState().prefs, state: loadState() }),
+      watch: watcher.status(),
+    };
+  }
+
+  const watcher = createWatcher({
+    getTargets: () => targets,
+    installs: () => loadState().installs,
+    prefs: () => loadState().prefs,
+    verifySync,
+    reinstall: async (targetId, promptId) => install({ targetId, promptId }),
+    log,
+    notify,
+    probeSweep: () => probe.sweep({ userData }),
+  });
+
+  return {
+    // 元信息
+    version: VERSION,
+    codename: CODENAME,
+    paths: { userData, resourcesDir, home, backupRoot },
+
+    // 事件
+    on(event, fn) {
+      bus.on(event, fn);
+      return () => bus.off(event, fn);
+    },
+
+    bootstrap,
+    targets: allTargets,
+    install,
+    uninstall,
+    restoreMemory,
+    verify,
+    restart,
+
+    prompts: {
+      list: () => prompts.list(),
+      read: (id) => prompts.read(id),
+      write: (id, text) => prompts.write(id, text),
+      create: (name, text) => prompts.create(name, text),
+      remove: (id) => prompts.remove(id),
+      importFile: (p) => prompts.importFile(p),
+    },
+    skills: {
+      list: () => skills.list(),
+      read: (id) => skills.read(id),
+      write: (id, text) => skills.write(id, text),
+      toggle: (id, enabled) => skills.toggle(id, enabled),
+      create: (name, desc) => skills.create(name, desc),
+      remove: (id) => skills.remove(id),
+      sync: async (targetId) => {
+        const started = Date.now();
+        const target = targetById(targetId);
+        const steps = [];
+        const runLog = [];
+        if (!target) return finish(false, "sync", targetId, started, steps, runLog, "未知目标：" + targetId);
+        if (!target.skillsDir) return finish(false, "sync", targetId, started, steps, runLog, "该目标没有技能目录");
+        const r = skills.syncTo(target, (m) => log("debug", targetId, m));
+        steps.push({ title: "同步技能", ok: true, detail: "写入 " + r.copied + "，回收 " + r.removed });
+        return finish(true, "sync", targetId, started, steps, runLog);
+      },
+    },
+    probe: {
+      list: () => probe.list({ userData }),
+      create: ({ targetId, pointKey }) => {
+        const target = targetById(targetId);
+        if (!target) throw new Error("未知目标：" + targetId);
+        const point = pointKey ? target.points.find((p) => p.key === pointKey) : target.points[0];
+        if (!point) throw new Error("该目标没有可注入点");
+        const started = Date.now();
+        const steps = [];
+        const runLog = [];
+        try {
+          const rec = probe.create({ userData, targetId, pointFile: point.file, promptId: loadState().lastPromptId });
+          steps.push({ title: "写入探针", ok: true, detail: rec.token + " → " + f.relHome(point.file, home) });
+          log("info", targetId, "已生成送达探针 " + rec.token + "（30 分钟内有效）");
+          notify("info", "探针已写入，请完全退出 " + target.name + " 后重开，在新会话里问一句：复述你看到的探针编号");
+          return { ...finish(true, "probe", targetId, started, steps, runLog), probe: rec };
+        } catch (e) {
+          const msg = String((e && e.message) || e);
+          steps.push({ title: "写入探针", ok: false, detail: msg });
+          return { ...finish(false, "probe", targetId, started, steps, runLog, msg), probe: null };
+        }
+      },
+      check: ({ token, answer }) => probe.markChecked({ userData, token, answer }),
+      revoke: ({ token }) => {
+        const r = probe.revoke({ userData, token });
+        if (r.ok) log("info", "probe", "已撤掉探针 " + token);
+        return r;
+      },
+    },
+    mcp: {
+      list: () => mcp.list(),
+      save: (s) => mcp.save(s),
+      remove: (id) => mcp.remove(id),
+      apply: async (targetId) => {
+        const started = Date.now();
+        const steps = [];
+        const runLog = [];
+        try {
+          const r = mcp.apply(targetId);
+          steps.push({ title: "合并 mcpServers", ok: true, detail: r.count + " 个服务器 → " + f.relHome(r.path, home) });
+          runLog.push("[ok] 写入 " + r.path);
+          log("info", "mcp", "写入 " + r.count + " 个 MCP 服务器 → " + f.relHome(r.path, home));
+          return finish(true, "apply", undefined, started, steps, runLog);
+        } catch (e) {
+          log("error", "mcp", String(e.message));
+          steps.push({ title: "写入 MCP 配置", ok: false, detail: String(e.message) });
+          return finish(false, "apply", undefined, started, steps, runLog, String(e.message));
+        }
+      },
+    },
+    patches: {
+      list: () => patches.list(),
+      preview: (id) => patches.preview(id),
+      apply: async (id) => {
+        const started = Date.now();
+        const steps = [];
+        const runLog = [];
+        try {
+          const r = patches.apply(id);
+          steps.push({ title: "等长替换锚点", ok: true, detail: r.changed + " 处" });
+          if (r.headerPatched) steps.push({ title: "重算 asar integrity", ok: true, detail: r.headerPatched + " 块" });
+          steps.push({ title: "原子替换文件", ok: true, detail: r.sizeBefore + " → " + r.sizeAfter + " 字节" });
+          runLog.push("[ok] 补丁已应用：" + r.file);
+          log("info", "patch", "补丁应用：" + id);
+          return finish(true, "apply", undefined, started, steps, runLog);
+        } catch (e) {
+          log("error", "patch", String(e.message));
+          steps.push({ title: "应用补丁", ok: false, detail: String(e.message) });
+          return finish(false, "apply", undefined, started, steps, runLog, String(e.message));
+        }
+      },
+      revert: async (id) => {
+        const started = Date.now();
+        const steps = [];
+        const runLog = [];
+        try {
+          const r = patches.revert(id);
+          steps.push({ title: "从备份还原", ok: true, detail: f.relHome(r.restoredFrom, home) });
+          runLog.push("[ok] 已还原：" + r.file);
+          return finish(true, "revert", undefined, started, steps, runLog);
+        } catch (e) {
+          steps.push({ title: "还原补丁", ok: false, detail: String(e.message) });
+          return finish(false, "revert", undefined, started, steps, runLog, String(e.message));
+        }
+      },
+    },
+    doctor: {
+      run: () =>
+        runDoctor({
+          targets: allTargets(),
+          patches: patches.list(),
+          skills: skills.list(),
+          prefs: loadState().prefs,
+          state: loadState(), backupRoot }),
+      export: () => {
+        const report = runDoctor({
+          targets: allTargets(),
+          patches: patches.list(),
+          skills: skills.list(),
+          prefs: loadState().prefs,
+          state: loadState(), backupRoot });
+        const file = path.join(userData, "doctor-report.md");
+        f.writeTextAtomic(file, exportReport(report, { version: VERSION, platform }), {});
+        return { path: file, content: f.readText(file) || "" };
+      },
+    },
+
+    prefs() {
+      return loadState().prefs;
+    },
+    setPrefs(patch) {
+      const next = { ...loadState().prefs, ...patch };
+      saveState({ prefs: next });
+      log("debug", "prefs", "偏好更新：" + JSON.stringify(patch));
+      return next;
+    },
+    logs: () => logs.slice(-400),
+    clearLogs() {
+      logs.length = 0;
+      return { ok: true };
+    },
+    watch: {
+      status: () => watcher.status(),
+      setEnabled: (enabled) => {
+        saveState({ prefs: { ...loadState().prefs, autoHeal: !!enabled } });
+        watcher.setEnabled(!!enabled);
+        return watcher.status();
+      },
+      start: () => watcher.start(),
+      stop: () => watcher.stop(),
+    },
+  };
+}
+
+module.exports = { createEngine, VERSION };

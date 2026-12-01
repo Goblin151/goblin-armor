@@ -1,0 +1,135 @@
+.patch-summary {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.patch-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.patch-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.patch-file {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.patch-file-label {
+  font-size: 10px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+
+.patch-file .path-line {
+  width: auto;
+  max-width: 520px;
+  flex: 0 1 auto;
+}
+
+.path-line.is-empty {
+  color: var(--text-2);
+  cursor: default;
+}
+
+.patch-stats {
+  margin-left: auto;
+  font-size: 10.5px;
+  color: var(--text-2);
+}
+
+.anchor-table {
+  table-layout: fixed;
+}
+
+.anchor-table th,
+.anchor-table td {
+  padding-left: 10px;
+  padding-right: 10px;
+}
+
+.anchor-table th:nth-child(1),
+.anchor-table td:nth-child(1),
+.anchor-table th:nth-child(2),
+.anchor-table td:nth-child(2) {
+  width: 36%;
+}
+
+.anchor-table th:nth-child(3),
+.anchor-table td:nth-child(3) {
+  width: 64px;
+}
+
+.anchor-table th:nth-child(4),
+.anchor-table td:nth-child(4) {
+  width: 92px;
+}
+
+.anchor-table th:nth-child(5),
+.anchor-table td:nth-child(5) {
+  width: 92px;
+}
+
+.anchor-cell {
+  font-size: 11.5px;
+  color: var(--text-1);
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.engine-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.engine-step {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.engine-step b {
+  font-size: 13px;
+  color: var(--text-0);
+}
+
+.engine-step p {
+  margin-top: 3px;
+  font-size: 11.5px;
+  color: var(--text-2);
+  line-height: 1.6;
+}
+
+.engine-note {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+@media (max-width: 1180px) {
+  .patch-summary {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
+  .patch-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .engine-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

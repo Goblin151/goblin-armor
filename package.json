@@ -1,0 +1,37 @@
+{
+  "name": "goblin-armor-v02",
+  "productName": "哥布林破甲",
+  "version": "0.3.0",
+  "private": true,
+  "description": "哥布林破甲 v0.2 · 统一注入内核（前端重构版）",
+  "author": "Goblin Armor Project",
+  "license": "UNLICENSED",
+  "type": "module",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --port 4173 --strictPort",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/*.test.mjs",
+    "test:engine": "node --test tests/engine.test.mjs",
+    "electron:start": "electron .",
+    "pack:win": "node scripts/pack.mjs win32 x64",
+    "pack:linux": "node scripts/pack.mjs linux x64",
+    "pack:mac": "node scripts/pack.mjs darwin arm64",
+    "assets:ico": "node scripts/make-ico.mjs"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "lucide-react": "^0.469.0",
+    "@electron/packager": "^18.3.6",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "electron": "^33.3.1",
+    "typescript": "^5.7.3",
+    "vite": "^6.0.11"
+  }
+}

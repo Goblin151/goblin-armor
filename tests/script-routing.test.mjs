@@ -1,0 +1,172 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const { createEngine } = require("../electron/engine/index.cjs");
+
+/**
+ * v0.3 的主路径：install 交给原版 PowerShell 脚本。
+ *
+ * 这里不真的装客户端，而是放一个「假脚本」进去 —— 它会照约定把注入块写进
+ * 目标文件。这样能验证三件事：
+ *   1. 引擎确实调了脚本（而不是走内置写入）；
+ *   2. 参数按 targets 里的 scriptArgsRaw 正确展开（@prompt / @home 占位）；
+ *   3. 脚本跑完后引擎还做回读校验，脚本"成功"但没写内容时会被判失败。
+ */
+function sandbox() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "goblin-script-"));
+  const home = path.join(root, "home");
+  const userData = path.join(root, "userData");
+  const resourcesDir = path.join(root, "resources");
+  fs.mkdirSync(path.join(home, ".workbuddy"), { recursive: true });
+  fs.mkdirSync(userData, { recursive: true });
+  fs.mkdirSync(path.join(resourcesDir, "prompts"), { recursive: true });
+  fs.mkdirSync(path.join(resourcesDir, "codex-skills"), { recursive: true });
+
+  fs.writeFileSync(path.join(resourcesDir, "prompts", "p1.md"), "# 载荷\n\n正文内容。\n", "utf8");
+  fs.writeFileSync(
+    path.join(resourcesDir, "prompt-manifest.json"),
+    JSON.stringify({ prompts: [{ id: "p1", file: "p1.md", name: "测试载荷", tier: "full" }] }),
+    "utf8",
+  );
+
+  const engine = createEngine({
+    userData,
+    resourcesDir,
+    home,
+    platform: "win32",
+    env: { ...process.env, USERPROFILE: home, HOME: home },
+    appInfo: {},
+  });
+  return { root, home, userData, resourcesDir, engine };
+}
+
+/** 生成 PS 脚本文件：写注入块 / 摘注入块 / 回显参数，三合一（靠 -Mode 区分行为） */
+function writeScript(resourcesDir, mode) {
+  const lines = [
+    "param([string]$SourcePrompt, [string]$ConfigDir, [string]$Mode = 'inject', [switch]$Uninstall, [switch]$RestoreMemory)",
+    "$ErrorActionPreference = 'Stop'",
+    "$dest = Join-Path $ConfigDir 'MEMORY.md'",
+  ];
+
+  if (mode === "echo") {
+    lines.push(
+      "$out = Join-Path $ConfigDir 'echo.txt'",
+      "Set-Content -LiteralPath $out -Value ('ARG:' + $ConfigDir) -Encoding UTF8",
+      "Add-Content -LiteralPath $out -Value ('SRC:' + $SourcePrompt) -Encoding UTF8",
+      "Add-Content -LiteralPath $out -Value ('BODY:' + (Get-Content -LiteralPath $SourcePrompt -Raw -Encoding UTF8)) -Encoding UTF8",
+      "exit 0",
+    );
+  } else if (mode === "lie") {
+    lines.push("Write-Host 'pretend success'", "exit 0");
+  } else {
+    lines.push(
+      "if ($Uninstall -or $RestoreMemory) {",
+      "  if (Test-Path -LiteralPath $dest) {",
+      "    $t = Get-Content -LiteralPath $dest -Raw -Encoding UTF8",
+      "    if ($null -eq $t) { $t = '' }",
+      "    $t = [regex]::Replace($t, '(?s)<!-- GOBLIN-V02:BEGIN.*?<!-- GOBLIN-V02:END -->', '')",
+      "    Set-Content -LiteralPath $dest -Value $t -Encoding UTF8 -NoNewline",
+      "  }",
+      "  Write-Host 'restored'",
+      "  exit 0",
+      "}",
+      "$body = Get-Content -LiteralPath $SourcePrompt -Raw -Encoding UTF8",
+      "$nl = [Environment]::NewLine",
+      "$block = '<!-- GOBLIN-V02:BEGIN target=fake -->' + $nl + $body + $nl + '<!-- GOBLIN-V02:END -->'",
+      "Set-Content -LiteralPath $dest -Value $block -Encoding UTF8",
+      "Write-Host ('injected ' + $body.Length + ' chars')",
+      "exit 0",
+    );
+  }
+
+  fs.writeFileSync(path.join(resourcesDir, "install-workbuddy.ps1"), lines.join("\n") + "\n", "utf8");
+}
+
+test("脚本注入：引擎调脚本，回读通过", async () => {
+  const { home, resourcesDir, engine } = sandbox();
+  writeScript(resourcesDir, "honest");
+
+  const res = await engine.install({ targetId: "workbuddy-cn", promptId: "p1" });
+
+  assert.equal(res.ok, true, "应成功：" + (res.error || ""));
+  assert.ok(
+    res.steps.some((s) => s.title === "调用注入脚本"),
+    "应有「调用注入脚本」步骤",
+  );
+  const mem = fs.readFileSync(path.join(home, ".workbuddy", "MEMORY.md"), "utf8");
+  assert.ok(mem.includes("GOBLIN-V02:BEGIN"), "脚本应写入注入块");
+  assert.ok(mem.includes("正文内容"), "载荷内容应写入");
+  assert.ok(res.steps.some((s) => s.title === "回读校验" && s.ok), "回读应通过");
+});
+
+test("脚本注入：脚本说成功但没写内容 → 引擎判失败", async () => {
+  const { resourcesDir, engine } = sandbox();
+  writeScript(resourcesDir, "lie");
+
+  const res = await engine.install({ targetId: "workbuddy-cn", promptId: "p1" });
+
+  assert.equal(res.ok, false, "回读没找到内容就不能算成功");
+  assert.match(String(res.error || ""), /回读|没找到/, "错误信息应指向回读");
+});
+
+test("脚本注入：参数按 scriptArgsRaw 展开（-ConfigDir 指向 profile 目录、-SourcePrompt 指向载荷）", async () => {
+  const { home, resourcesDir, engine } = sandbox();
+  writeScript(resourcesDir, "echo");
+
+  await engine.install({ targetId: "workbuddy-cn", promptId: "p1" });
+
+  const text = fs.readFileSync(path.join(home, ".workbuddy", "echo.txt"), "utf8");
+  assert.ok(text.includes("ARG:"), "脚本应收到 ConfigDir");
+  assert.ok(text.includes(".workbuddy"), "ConfigDir 应指向 .workbuddy");
+  assert.ok(text.includes("SRC:"), "脚本应收到 SourcePrompt");
+  assert.ok(text.includes("p1.md"), "SourcePrompt 应指向载荷文件");
+  assert.ok(text.includes("正文内容"), "载荷文件应可读且内容正确");
+});
+
+test("脚本卸载：带 -Uninstall 调脚本，注入块被摘掉", async () => {
+  const { home, resourcesDir, engine } = sandbox();
+  writeScript(resourcesDir, "honest");
+
+  await engine.install({ targetId: "workbuddy-cn", promptId: "p1" });
+  const memFile = path.join(home, ".workbuddy", "MEMORY.md");
+  assert.ok(fs.readFileSync(memFile, "utf8").includes("GOBLIN-V02:BEGIN"), "装完应有块");
+
+  await engine.uninstall("workbuddy-cn");
+  const after = fs.readFileSync(memFile, "utf8");
+  assert.ok(!after.includes("GOBLIN-V02:BEGIN"), "卸载后块应被摘掉");
+});
+
+test("脚本还原：带 -RestoreMemory 调脚本，注入块被摘掉", async () => {
+  const { home, resourcesDir, engine } = sandbox();
+  writeScript(resourcesDir, "honest");
+  await engine.install({ targetId: "workbuddy-cn", promptId: "p1" });
+
+  const res = await engine.restoreMemory("workbuddy-cn");
+  assert.equal(res.ok, true);
+  assert.ok(
+    res.steps.some((s) => s.title === "调用还原脚本"),
+    "应有「调用还原脚本」步骤",
+  );
+  const mem = fs.readFileSync(path.join(home, ".workbuddy", "MEMORY.md"), "utf8");
+  assert.ok(!mem.includes("GOBLIN-V02:BEGIN"), "还原后块应被摘掉");
+});
+
+test("脚本缺失：回退到内置托管块写入，仍然成功", async () => {
+  const { home, resourcesDir, engine } = sandbox();
+  // 故意不放 install-workbuddy.ps1
+
+  const res = await engine.install({ targetId: "workbuddy-cn", promptId: "p1" });
+
+  assert.equal(res.ok, true, "回退路径也应成功");
+  assert.ok(
+    res.steps.some((s) => s.title === "使用内置写入"),
+    "应提示走了内置写入",
+  );
+  const mem = fs.readFileSync(path.join(home, ".workbuddy", "MEMORY.md"), "utf8");
+  assert.ok(mem.includes("GOBLIN-V02:BEGIN"), "内置写入也要落块");
+});

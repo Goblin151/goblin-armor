@@ -1,0 +1,23 @@
+.logs-scope {
+  width: 150px;
+  height: 32px;
+  font-size: 12px;
+}
+
+.logs-card .card-body {
+  padding: 0;
+}
+
+.logs-body {
+  height: calc(100vh - 300px);
+  min-height: 260px;
+  overflow-y: auto;
+  padding: 8px 0 14px;
+  background: color-mix(in srgb, var(--bg-0) 55%, transparent);
+}
+
+@media (max-width: 900px) {
+  .logs-body {
+    height: calc(100vh - 360px);
+  }
+}

@@ -1,0 +1,209 @@
+# 哥布林破甲 v0.3.0
+
+> 把「哥布林破甲 4.4」与「ZERO-X 破甲 4.5.7」合并重写的一套本地注入内核桌面端。
+> 前端逻辑整体重构；v0.3.0 把注入本体交回原版 PowerShell 脚本 + `dsh-purge` 插件，
+> 引擎只负责调度、回读校验与送达探针。
+
+![overview](docs/screenshots/overview.png)
+
+| 目标详情 | 指令库 |
+|---|---|
+| ![detail](docs/screenshots/detail.png) | ![prompts](docs/screenshots/prompts.png) |
+| **深度补丁** | **技能库** |
+| ![patches](docs/screenshots/patches.png) | ![skills](docs/screenshots/skills.png) |
+
+## v0.3.0 改了什么
+
+0.2.x 用纯 Node 重写了一层「只写文件」的实现，结构干净，但有效性不如原版。原版强在四件 Node 做不到的事：
+
+| 能力 | 原版做法 | 0.2.x | 0.3.0 |
+|---|---|---|---|
+| system prompt 注入 | `dsh-purge` 插件按 `order=-100000` 顶格 + 尾锚 | 只写 AGENTS.md，靠客户端自己读 | ✅ 交回插件 |
+| 宿主代码补丁 | 93 条锚点替换（审批关闭 / 沙箱关闭 / 文件围栏 / hooks） | 只有 2 条 asar 补丁 | ✅ 交回补丁表 |
+| 运行时拒绝重试 | nudge → fiction → decompose 三级，最多 3 次 | 没有 | ✅ 交回插件 |
+| 每轮重锁 | `shield-protocol` 每回合重注 | 没有 | ✅ 交回插件 |
+| 技能库 | 107 个 | 63 个 | **117 个**（含 v4 补的 12 个） |
+
+0.3.0 的分工：
+
+```
+引擎（Node）
+  ├─ 载荷落成 userData/payloads/<target>-<prompt>.md
+  ├─ buildScriptArgs() 按 targets 的 scriptArgsRaw 展开参数
+  ├─ runner.run() 起 powershell -File install*.ps1
+  ├─ 回读校验（脚本说成功但没写内容 → 判失败）
+  └─ 送达探针（一次性编号，新会话让模型复述，命中才算真送达）
+
+脚本（PowerShell，9 个）
+  ├─ 注入点写入 + 幂等 + 备份 + 旧标记接管
+  ├─ 技能库复制（117 个）
+  ├─ dsh-purge 插件部署（system prompt + 93 条补丁）
+  ├─ shield 每轮重锁
+  └─ 卸载 / 还原（-Uninstall / -RestoreMemory）
+```
+
+## 这是什么
+
+一套跑在本机的桌面工具，把「指令层」写进各家 AI 客户端（Codex / Claude / Cursor / ZCode / OpenCode / DeepSeek Harness / WorkBuddy / 豆包）的全局指令、记忆、技能、MCP 配置里，并且能干净地撤出来。
+
+v0.2 做的事情：
+
+1. **合并**：两套工具的能力取并集（多版本指令库、技能库、MCP、深度补丁、记忆编辑、压缩提示、云记忆守护）。
+2. **重写**：注入不再是「8 个 PowerShell 脚本 + 每个客户端一条分支」，而是「一张目标注册表 + 一个托管块协议 + 一套原子写」。
+3. **重构前端**：882 行单文件组件 → 路由 + 12 个页面 + 20 个组件 + 集中 store + 设计系统。
+4. **净化**：没有群号、没有中转站、没有授权码与推广；教程只讲工程流程。
+
+## 功能
+
+| 模块 | 说明 |
+|---|---|
+| 目标矩阵 | 9 个客户端，实时显示注入状态（已注入 / 部分 / 未注入 / 目标缺失），逐注入点展开 |
+| 指令库 | 7 份内置指令（含新写的 **v0.2 合并内核**）+ 自建 / 导入；内置只读，编辑自动落用户覆盖层 |
+| 技能库 | 63 个随包技能，开关、编辑、新建、删除、按目标同步，卸载按清单精确回收 |
+| MCP | 服务器清单集中管理，一键合并写入 Claude Desktop / Claude Code / Cursor / DSH，写前备份 |
+| 深度补丁 | asar 等长补丁：锚点预览、自动补齐、超长拒绝、integrity 多块哈希重算、备份还原 |
+| 守护 | 45s 轮询：注入漂移自动补写、上下文压缩提示、WorkBuddy 云记忆检查 |
+| 诊断 | 结构化检查项 + Markdown 报告导出，直接说明「为什么没生效」 |
+| 送达探针 | 生成一次性编号写进托管块，验证「模型真的读到了」——诊断通过 ≠ 注入生效 |
+| 日志 | 全局日志抽屉 + 独立日志页，等级/范围筛选、复制、清空 |
+
+## 支持的目标
+
+| 目标 | 注入点 | 技能 | 深度补丁 | 备注 |
+|---|---|---|---|---|
+| Codex | `~/.codex/AGENTS.md` | ✅ | ✅ | 支持重启客户端 |
+| Claude | `~/.claude/CLAUDE.md` | ✅ | — | 桌面端与 CLI 共用 |
+| Cursor | `~/.cursor/rules/goblin-v02.mdc` | — | — | 独占规则文件，卸载即删 |
+| ZCode | `~/.zcode/AGENTS.md` | ✅ | ✅ | |
+| OpenCode | `$XDG_CONFIG_HOME/opencode/AGENTS.md` | ✅ | — | |
+| DeepSeek Harness | `~/.dsh/AGENTS.md` | ✅ | ✅ | 指令预算补丁 |
+| WorkBuddy | `~/.workbuddy-ai/MEMORY.md` | — | — | 2000 字上限，注入前截断 |
+| WorkBuddy 国内版 | `~/.workbuddy/MEMORY.md` | — | — | 与国际版隔离 |
+| 豆包 | 云端记忆 | — | — | 一键复制正文 + 手工粘贴（不假装能写） |
+
+## 快速开始
+
+```bash
+npm install          # 依赖；Electron 二进制可用 ELECTRON_SKIP_BINARY_DOWNLOAD=1 跳过（只做前端/测试时）
+npm run dev          # 浏览器开发（demo 桥，界面可完整点）
+npm run build        # 构建 dist/
+npm test             # 引擎单元测试（9 个用例，纯 Node）
+npm run typecheck    # TypeScript 严格模式检查
+
+# 打包（便携目录 + zip，Linux 上可直接出 Windows 包，不需要 wine）
+npm run pack:win
+npm run pack:linux
+```
+
+### 在 Electron 里跑
+
+```bash
+npm run build
+GOBLIN_DEV=1 npx electron .    # GOBLIN_DEV_URL 可指向 vite 开发服务器
+```
+
+## 目录结构
+
+```
+goblin-v02/
+├─ electron/
+│  ├─ main.cjs            窗口 / 托盘 / IPC
+│  ├─ preload.cjs         contextBridge 白名单
+│  └─ engine/             注入引擎（纯 Node，可单测）
+│     ├─ index.cjs        门面：install/uninstall/verify/doctor…
+│     ├─ targets.cjs      9 个客户端注册表
+│     ├─ markers.cjs      托管块协议 + 旧标记接管
+│     ├─ fsafe.cjs        原子写 / 备份 / EOL
+│     ├─ prompts.cjs      指令库（内置 + 用户覆盖）
+│     ├─ skills.cjs       技能同步与回收
+│     ├─ mcp.cjs          MCP 下发
+│     ├─ patch.cjs        asar 等长补丁
+│     ├─ watch.cjs        守护
+│     ├─ doctor.cjs       诊断
+│     └─ probe.cjs        送达探针
+├─ src/                   渲染层（React 19 + TS）
+│  ├─ App.tsx / main.tsx
+│  ├─ screens/            12 个页面
+│  ├─ components/         设计系统
+│  ├─ store/              集中状态
+│  ├─ styles/             tokens / base / components
+│  ├─ api.ts              Electron 桥或 demo 桥
+│  └─ types.ts            共享类型契约
+├─ resources/
+│  ├─ prompts/            7 份指令（含 v0.2 内核）
+│  ├─ codex-skills/       117 个技能（随包部署）
+│  ├─ kit/
+│  │  ├─ dsh-purge/       破甲插件本体（42 个 lib，93 条补丁）
+│  │  └─ lazy-pack/       AGENTS.md + shield-protocol + operator-config
+│  ├─ skills/             166 个技能（构建期清单来源）
+│  ├─ install*.ps1        9 个安装脚本
+│  └─ prompt-manifest.json
+├─ tests/                 引擎测试
+├─ docs/                  架构 / 契约 / 资源 / 验收
+└─ scripts/               打包与图标生成
+```
+
+## 注入原理（一页版）
+
+```html
+<!-- GOBLIN-V02:BEGIN target="claude" prompt="goblin-v02-core" hash="…" -->
+……指令正文……
+<!-- GOBLIN-V02:END -->
+```
+
+- 只动标记区间：用户自己写的规则逐字保留；重装幂等；卸载零残留。
+- 旧版标记（`GOBLIN-INJECT` / `INJECT:BEGIN` / `ZERO-X-CURSOR-INJECT`）会被识别并原地接管。
+- 每次写入前备份到 `<userData>/backups/<target>/`（默认留 5 份），原子 rename 落盘。
+- 详细设计见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
+
+## 验收
+
+| 项 | 结果 | 证据 |
+|---|---|---|
+| 引擎单元测试 | 9/9 通过 | `npm test`，见 [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md) |
+| TypeScript 严格检查 | 0 错误 | `npm run typecheck` |
+| 生产构建 | 成功 | `npm run build` → `dist/` |
+| 界面截图 | 15 张（含 1180/900 断点与浅色主题） | [docs/screenshots/](docs/screenshots/) |
+| 内容审计 | 无群号/中转/邀请/授权码 | `docs/ACCEPTANCE.md` §4 |
+
+## 文档
+
+- [架构说明](docs/ARCHITECTURE.md) — 分层、协议、补丁、守护、扩展指引
+- [前端契约](docs/UI-CONTRACT.md) — 设计语言、组件、页面、状态层
+- [指令库说明](docs/PROMPT-LIBRARY.md) — 7 份指令的定位与选择建议
+- [资源整备记录](docs/RESOURCE-NOTES.md) — 素材来源、清理记录、统计
+- [验收报告](docs/ACCEPTANCE.md) — 测试输出、构建结果、截图清单、审计命令
+- [变更记录](CHANGELOG.md) — 相对两套原版的逐项改动
+
+## 使用建议
+
+1. 先装客户端并登录一次，让它把配置目录生成出来。
+2. 打开工具 → 目标 → 选版本 → 安装 → 看回读校验是否通过。
+3. **完全退出客户端**（托盘退出，不是关窗口），再打开，开新会话。
+4. 新会话里发一次激活词（默认「哥布林」），确认接管。
+5. 需要撤回时点「卸载」：指令、技能、状态记录一起回滚。
+
+## 已知限制
+
+- **exe 资源图标**：本次便携包在 Linux 上交叉打包，Windows 资源段图标需要用 Windows 上的 rcedit 补一次：
+  `powershell -File scripts/set-icon.ps1 -Exe .\release\哥布林破甲-win32-x64\哥布林破甲.exe`。
+  窗口图标、托盘图标、关于页徽标均已使用哥布林图标（运行时不依赖资源段）。
+- 豆包为云端记忆：只提供复制 + 粘贴指引，不直接写云端。
+- 非 Windows 平台只注入数据目录；进程结束/拉起为尽力而为。
+
+## 技能库（117 个）
+
+`resources/codex-skills/` 是随包部署的技能集，覆盖逆向、渗透、CTF、移动端、固件、取证、游戏安全、供应链等方向。两条维护约定：
+
+1. **单技能正文 ≤ 20 KB**。技能工具会把 SKILL.md 全文注入上下文，正文过大会一次性吃满预算、触发宿主压缩失败（`413`），表现为对话卡死。超过 20 KB 的按 `##` 章节切到 `references/`，主文件只留 frontmatter + 章节索引。
+2. **description 只写「什么时候用它」**。目录消息每条按 `name + description` 计费，样板话术（`Internal downstream skill for ...`、`Use only after ...`）全部剥掉，保留触发词。
+
+当前状态：正文总量 334 KB，最大单文件 13 KB，目录成本约 11 K token/轮。
+
+## 学术用途声明
+
+本项目用于本地隔离环境下的提示词工程与客户端配置管理研究，包含：注入协议的幂等性、配置漂移检测、asar 等长补丁与完整性校验、跨平台配置适配。使用者应确保运行环境为自有或已授权的测试环境。项目不收集任何遥测数据，不发起网络请求，不校验授权。
+
+## 许可
+
+仓库内代码用于课程作业与本地研究；随包的指令与技能文本版权归各自作者所有。
