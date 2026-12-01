@@ -1,0 +1,15 @@
+# 这个分支只存资源与脚本，二进制不入库
+*.exe
+*.dll
+*.pak
+*.bin
+*.dat
+*.asar
+*.asar.*
+*.bak-*
+*.pre-inject-*
+*.running-old
+locales/
+node_modules/
+.DS_Store
+Thumbs.db

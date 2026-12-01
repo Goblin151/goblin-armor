@@ -1,0 +1,44 @@
+dsh-purge-kit 版本清单
+======================
+
+包名/版本：dsh-purge 1.1.71-rc2.14.2
+来源    ：dsh-market 条目 devin667/dsh-purge-022
+          https://github.com/devin667/dsh-purge-022/releases/download/v1.1.71-rc2.14.2/dsh-purge-1.1.71-rc2.14.2.tgz
+SHA256  ：a825001929db9dfe2f69ae936f6e225b2238462a18caa9af7c6eb9f66cd2937a
+         （与上游 SHA256SUMS-1.1.71-rc2.14.2 一致）
+适配    ：DSH 0.2.2-rc.5（npm 现行 latest）/ 0.2.2-rc.3 / 0.2.2-rc.1 /
+          0.2.1-rc.2 / 0.2.0-rc.2（package.json dshTargets 原文）
+补丁    ：99 条宿主补丁（#1 ~ #99），红队 / 无限制 / 无限制·子任务三套预设
+更新日期：2026-11-19
+上一代  ：dsh-purge-community 1.7.20（kingcharleslzy 社区版），备份在
+          ../dsh-purge-kit-1.7.20.bak-20261119-200637/
+          更老的 dsh-purge 1.1.90 备份在
+          ../dsh-purge-kit-1.1.90.bak-20261119-114549/
+
+本目录相对上游 tgz 的改动
+------------------------
+1. bin/register.mjs（新增）
+   上游没有。破甲包是「复制目录 + 手写 profile」，不走 `dsh plugin add`，
+   而 lib/ 的自愈逻辑要等 cordis 加载后才跑，所以离线部署必须自己注册：
+     · profile/node_modules/dsh-purge 可解析（junction 优先，失败整目录复制）
+     · profile package.json 的 dsh.profile.bundles 含 dsh-purge，dependencies 补 file:
+     · profile/cordis.patch.yml 写入本体 insert（复用 lib/profile-insert.js，
+       带 `[]` 空 flow / flow-seq / unknown 三种形态保护）
+     · 清 dsh-purge-community / dsh-purge-panel 残留（bundles / dependencies /
+       node_modules / 用户层 insert 条目）。顺序是先清后写：community 那条
+       insert 的 id 也叫 dsh-purge，反过来会被 ensureProfileBodyInsert 误判跳过。
+2. 删除 docs/（上游文档与截图，破甲包不需要；install 脚本 robocopy 本来也排除）
+
+其余文件与上游 tgz 逐字节一致（无运行依赖，不需要 vendored node_modules）。
+
+验证过的东西（2026-11-19）
+--------------------------
+· node -e "import('./lib/index.js')" → ok，导出 5 项（apply/default/inject/name/registerPromptSections）
+· bin/dsh-purge.js --status → 正常，识别 #1~#99 补丁并标出宿主文件命中
+· 模拟 community 1.7.20 残留的 profile（bundles/dependencies/node_modules/
+  cordis.patch.yml insert 四处都在）跑 bin/register.mjs：
+  目录 junction 成功、bundles 改写为 dsh-purge、legacy insert 删 2 条、
+  本体 insert 写入，profile 最终只留 dsh-purge 一条
+· 空 flow `[]` 形态的 cordis.patch.yml：原地替换为 insert 块，不产生第二份文档
+· asar 让位（resources\app）由 --apply 内部完成，新版 CLI 无 --fix-asar，
+  install 脚本已按「无 fix-asar 则跳过」处理

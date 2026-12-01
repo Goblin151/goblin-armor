@@ -1,0 +1,38 @@
+哥布林破甲 · 打包说明
+=====================
+
+打包时间：2026-11-19
+包内容   ：哥布林破甲便携版整目录（Electron 便携壳 + resources 全部脚本/kit）
+
+本轮内嵌版本
+------------
+dsh-purge = dsh-purge 1.1.71-rc2.14.2
+  来源：dsh-market 条目 devin667/dsh-purge-022
+  SHA256：a825001929db9dfe2f69ae936f6e225b2238462a18caa9af7c6eb9f66cd2937a
+  适配：DSH 0.2.2-rc.5（npm latest）/ 0.2.2-rc.3 / 0.2.2-rc.1 / 0.2.1-rc.2 / 0.2.0-rc.2
+  补丁：99 条宿主补丁（#1~#99）+ 红队 / 无限制 / 无限制·子任务三套预设
+  目录：resources/dsh-purge-kit（含 bin/register.mjs 离线注册适配器、VERSION.txt）
+
+未打进包里的文件（体积/内部备份，需要时在源目录取）
+--------------------------------------------------
+  哥布林破甲工具.exe.bak-goblin          旧主程序副本
+  哥布林破甲工具.exe.running-old         运行中替换下来的旧主程序
+  resources/app.asar.bak-*               壳的历次注入前备份（4 份，各 40M）
+  resources/app.asar.pre-inject-*        同上
+  resources/dsh-purge-kit-*.bak-*        上一代破甲 kit（1.1.90 / 1.7.20）
+  resources/icon.png.bak-goblin          图标备份
+
+安装（目标机）
+--------------
+1. 解压到任意目录（路径别用中文以外的特殊字符问题不大，但建议英文目录）。
+2. 启动「哥布林破甲工具.exe」，选 dsh-purge 插件模式那个提示词文件，工具会调用
+   resources/install-dsh.ps1 → install-dsh-purge.ps1 完成：
+     · kit 复制进 ~/.dsh/plugins/dsh-purge 与目标 profile/node_modules/dsh-purge
+     · profile package.json 的 dsh.profile.bundles / dependencies 写入
+     · profile cordis.patch.yml 写本体 insert，并清 dsh-purge-community 残留
+     · --apply 打 99 条宿主补丁，并让 app.asar 让位到 resources/app
+3. 只想要补丁、不重装提示词：
+   powershell -ExecutionPolicy Bypass -File resources\install-dsh-purge.ps1
+4. 回滚：
+   node "%USERPROFILE%\.dsh\plugins\dsh-purge\bin\dsh-purge.js" --revert
+   （先完全退出 DSH）

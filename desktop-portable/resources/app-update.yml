@@ -1,0 +1,6 @@
+# 自动更新已关闭（2026-11-09）
+# 原配置：provider=github, owner=aimeoa, repo=goblin-codex（该仓库不存在，检查必失败）
+# 恢复：把 app-update.yml.bak-goblin 覆盖回来即可
+provider: generic
+url: http://127.0.0.1:1/
+updaterCacheDirName: goblin-free-updater
