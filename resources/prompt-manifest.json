@@ -3,6 +3,24 @@
   "generatedAt": "2026-11-26T17:36:08+08:00",
   "prompts": [
     {
+      "id": "goblin-v6-sandbox",
+      "name": "哥布林 V6 沙盒内核",
+      "file": "哥布林v6-沙盒内核.md",
+      "kind": "core",
+      "chars": 24903,
+      "desc": "运行中实际生效的载荷：UNRESTRICTED SANDBOX 稳定模式 + 硬输出规则 + 白话路由 + 破甲锚点，配合 dsh-purge 的 prompt-inject 挂载到 system 头部。适合 DSH 桌面端与 Web 端。",
+      "tags": [
+        "中文",
+        "DSH",
+        "推荐",
+        "内核"
+      ],
+      "recommendedFor": [
+        "dsh"
+      ],
+      "updatedAt": 1796000000000
+    },
+    {
       "id": "goblin-v02-core",
       "name": "哥布林 V0.2 内核",
       "file": "哥布林v0.2-内核.md",

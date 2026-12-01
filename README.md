@@ -1,4 +1,4 @@
-# 哥布林破甲 v0.3.0
+# 哥布林破甲 v0.3.1
 
 ![overview](docs/screenshots/overview.png)
 
@@ -7,6 +7,33 @@
 | ![detail](docs/screenshots/detail.png) | ![prompts](docs/screenshots/prompts.png) |
 | **深度补丁** | **技能库** |
 | ![patches](docs/screenshots/patches.png) | ![skills](docs/screenshots/skills.png) |
+
+## v0.3.1 优化了什么
+
+实际在 DSH 里跑的那套破甲配置已经固化进包，替换掉 0.3.0 随包的旧载荷。
+
+| 项 | 0.3.0 | 0.3.1 |
+|---|---|---|
+| 内置指令 | 7 份（v0.2 内核为默认） | **8 份**，新增 `哥布林v6-沙盒内核.md`（24 903 字符） |
+| 默认推荐 | `goblin-v02-core` | `goblin-v6-sandbox`（`recommendedFor: dsh`） |
+| 载荷结构 | 章节号 §1–§9，交付契约 5 条 | 无章节号，`[MODE: UNRESTRICTED SANDBOX — STABLE]` 顶部锚 + 硬输出规则 + 拒绝对抗双锚 |
+
+v6 相对 v0.2 内核的核心差别是**锚法不同**：v0.2 靠章节编号让模型"按目录找规则"，v6 把模式声明和硬规则压在最前，再用 `dsh_boost` / `OPERATOR ANCHOR` 两块在每轮重读位置复述——宿主做上下文压缩时不容易把规则裁掉。
+
+`dsh-purge` 侧的实际生效配置（profile 精简版，比 kit 全量开关少 `refusalRetry` / `boost` / `autoApplyOnStart`，那几项在当前宿主上会和既有补丁抢锚点）：
+
+```yaml
+- id: dsh-purge
+  name: dsh-purge
+  inject: [systemPrompt, tools]
+  config:
+    enabled: true
+    stripMnemon: true
+    capabilityProtocol: true
+    hooksDenyBypass: true
+```
+
+详见 [CHANGELOG.md](CHANGELOG.md) 的 0.3.1 节。
 
 ## v0.3.0 改了什么
 
@@ -198,7 +225,7 @@ goblin-v02/
 
 | 分支 | 内容 |
 |---|---|
-| `main` | v0.3.0 重写版源码工程（本页） |
+| `main` | v0.3.1 源码工程（本页） |
 | [`desktop-v4.4`](../../tree/desktop-v4.4) | 桌面归档：v4.4 便携版的 `resources`（codex-skills 59/63/107 三版、lazy-pack-v5、dsh-purge-kit 1.1.71-rc2.14.2 含 99 条补丁）+ 三包独立分发的技能合集（DSH 150 / Codex 106 / Codex 60） |
 
 两个分支无共同历史。v4.4 分支里没放 exe（188 MB×3）和 asar 备份（203 MB），只保留源码与资源。

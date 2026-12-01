@@ -25,7 +25,7 @@ const THANKS = [
 export default function About() {
   const { app } = useStore();
   const info = [
-    { label: "版本", value: app?.version ?? "0.3.0" },
+    { label: "版本", value: app?.version ?? "0.3.1" },
     { label: "代号", value: app?.codename ?? "Goblin Armor · Unified Kernel" },
     { label: "平台", value: `${app?.platform ?? "—"} / ${app?.arch ?? "—"}` },
     { label: "Electron", value: app?.electron ?? "—" },

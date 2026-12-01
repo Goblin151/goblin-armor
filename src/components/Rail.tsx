@@ -33,7 +33,7 @@ export default function Rail({ items, section, onNav, collapsed, app, onToggleCo
         <img className="rail-logo" src={logo} alt="哥布林破甲徽标" width={36} height={36} />
         <div className="rail-brand-text">
           <span className="rail-name">哥布林破甲</span>
-          <span className="rail-version">v{app?.version ?? "0.3.0"}</span>
+          <span className="rail-version">v{app?.version ?? "0.3.1"}</span>
         </div>
         {onToggleCollapse ? (
           <button
