@@ -25,7 +25,18 @@ function parseFront(text, fallbackName) {
   };
 }
 
+/**
+ * 技能分类查表（resources/skill-categories.json）。
+ * 由 scripts/classify-skills.py 生成：先看目录 id，再退回描述。
+ * 表里没有的归「其他」——新增技能后跑一遍脚本刷新即可，不需要改这里。
+ */
+function loadCategories(resourcesDir) {
+  return f.readJson(path.join(resourcesDir, "skill-categories.json"), {}) || {};
+}
+
 function createSkillStore({ resourcesDir, userData, targets }) {
+  const categories = loadCategories(resourcesDir);
+  const categoryOf = (id) => categories[id] || "其他";
   // v0.3：内置技能目录按原版脚本的约定命名（codex-skills），
   // 这样 PowerShell 里的 -SkillsSource 默认值能直接命中，不需要额外参数。
   const builtinDir = (() => {
@@ -81,6 +92,7 @@ function createSkillStore({ resourcesDir, userData, targets }) {
         id: b.id,
         name: chosen.name || b.name,
         desc: chosen.desc || b.desc || "随包技能",
+        category: categoryOf(b.id),
         chars: chosen.chars,
         enabled: !state.disabled.includes(b.id),
         syncedTargets: syncedTargetsOf(b.id),
@@ -93,6 +105,7 @@ function createSkillStore({ resourcesDir, userData, targets }) {
         id,
         name: item.name,
         desc: item.desc || "用户技能",
+        category: categoryOf(id),
         chars: item.chars,
         enabled: !state.disabled.includes(id),
         syncedTargets: syncedTargetsOf(id),

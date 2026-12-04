@@ -113,6 +113,8 @@ export interface SkillItem {
   id: string;
   name: string;
   desc: string;
+  /** 分类来自 resources/skill-categories.json，缺省「其他」 */
+  category?: string;
   chars: number;
   enabled: boolean;
   syncedTargets: TargetId[];

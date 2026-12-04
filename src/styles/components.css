@@ -2423,3 +2423,14 @@
 .preset-cmd { font-size: 11px; color: var(--text-dim); word-break: break-all; }
 .preset-note { font-size: 11px; color: var(--warn, #d8a657); }
 .preset-actions { display: flex; align-items: center; gap: 10px; padding-top: 4px; }
+
+/* ── 技能分类筛选 ─────────────────────────────────────────── */
+.skill-category-row { display: flex; align-items: center; gap: 8px; }
+.skill-category-label { font-size: 12px; color: var(--text-dim); flex: none; }
+.skill-category-select {
+  flex: 1; min-width: 0;
+  background: var(--surface); color: var(--text);
+  border: 1px solid var(--line); border-radius: 6px;
+  padding: 6px 8px; font: inherit; font-size: 12px;
+}
+.skill-category-select:focus { outline: none; border-color: var(--accent); }

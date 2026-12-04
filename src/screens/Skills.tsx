@@ -22,6 +22,7 @@ export default function Skills() {
 
   const [query, setQuery] = useState("");
   const [source, setSource] = useState<SourceFilter>("all");
+  const [category, setCategory] = useState("all");
   const [selectedId, setSelectedId] = useState("");
   const [text, setText] = useState("");
   const [initial, setInitial] = useState("");
@@ -62,14 +63,27 @@ export default function Skills() {
   }, [selectedId]);
 
   const keyword = query.trim().toLowerCase();
+  // 分类清单从现有数据派生：按数量降序，「其他」永远排最后
+  const categories = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const skill of skills) {
+      const cat = skill.category || "其他";
+      counts.set(cat, (counts.get(cat) || 0) + 1);
+    }
+    return [...counts.entries()].sort((a, b) =>
+      a[0] === "其他" ? 1 : b[0] === "其他" ? -1 : b[1] - a[1] || a[0].localeCompare(b[0]),
+    );
+  }, [skills]);
+
   const filtered = useMemo(
     () =>
       skills.filter((skill) => {
         if (source !== "all" && skill.source !== source) return false;
+        if (category !== "all" && (skill.category || "其他") !== category) return false;
         if (!keyword) return true;
         return skill.name.toLowerCase().includes(keyword) || skill.desc.toLowerCase().includes(keyword) || skill.id.includes(keyword);
       }),
-    [keyword, skills, source],
+    [keyword, skills, source, category],
   );
 
   const dirty = selected !== null && text !== initial;
@@ -141,6 +155,22 @@ export default function Skills() {
         >
           <div className="stack">
             <SearchInput value={query} onChange={setQuery} placeholder="搜索技能名称或说明" ariaLabel="搜索技能" />
+            <label className="skill-category-row">
+              <span className="skill-category-label">分类</span>
+              <select
+                className="skill-category-select"
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+                aria-label="按分类筛选技能"
+              >
+                <option value="all">全部（{skills.length}）</option>
+                {categories.map(([cat, n]) => (
+                  <option key={cat} value={cat}>
+                    {cat}（{n}）
+                  </option>
+                ))}
+              </select>
+            </label>
             <Tabs
               items={[
                 { value: "all", label: "全部", count: skills.length },

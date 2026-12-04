@@ -29,16 +29,20 @@ const dirs = fs
   .map((e) => e.name)
   .sort();
 
+// 分类表由 scripts/classify-skills.py 生成；表里没有的归「其他」
+const catFile = path.join(root, "resources", "skill-categories.json");
+const categories = fs.existsSync(catFile) ? JSON.parse(fs.readFileSync(catFile, "utf8")) : {};
+
 const items = dirs.map((id) => {
   const text = fs.readFileSync(path.join(skillsDir, id, "SKILL.md"), "utf8");
   const meta = readFront(text, id);
-  return { id, name: meta.name, desc: meta.desc, chars: text.length, text: text.slice(0, 24000) };
+  return { id, name: meta.name, desc: meta.desc, category: categories[id] || "其他", chars: text.length, text: text.slice(0, 24000) };
 });
 
 const withText = items.slice(0, TEXT_LIMIT);
 const imports = withText.map((s, i) => "import s" + i + " from \"../../resources/skills/" + s.id + "/SKILL.md?raw\";").join("\n");
 const map = withText.map((s, i) => "  " + JSON.stringify(s.id) + ": s" + i + ",").join("\n");
-const meta = items.map((s) => ({ id: s.id, name: s.name, desc: s.desc, chars: s.chars }));
+const meta = items.map((s) => ({ id: s.id, name: s.name, desc: s.desc, category: s.category, chars: s.chars }));
 
 const body = [
   "/* 由 scripts/gen-skill-demo.mjs 生成，请勿手改。 */",
@@ -48,7 +52,7 @@ const body = [
   map,
   "};",
   "",
-  "export const DEMO_SKILLS: Array<{ id: string; name: string; desc: string; chars: number }> = " + JSON.stringify(meta, null, 2) + ";",
+  "export const DEMO_SKILLS: Array<{ id: string; name: string; desc: string; category: string; chars: number }> = " + JSON.stringify(meta, null, 2) + ";",
   "",
 ].join("\n");
 
