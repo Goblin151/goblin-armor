@@ -1,5 +1,38 @@
 # 变更记录
 
+## 0.3.3 · 第二轮架构审查（2026-12-04）
+
+把剩下几个模块也过了一遍（mcp / runner / targets / prompts / main），修 4 处。
+
+### MCP 下发会抹掉用户自己的服务器（最严重）
+
+`mcp.apply()` 里写的是 `data.mcpServers = mcpServers` —— 整体替换。用户在 Claude Desktop / Cursor 里自己配的 MCP 服务器，点一次「应用」就全没了。而界面文案写的是「写入会**合并**到现有的 mcpServers 节点」，实现和承诺相反。
+
+改成合并 + 定向回收：`userData/mcp-applied.json` 记录本工具给每个目标写过哪些名字，下次应用只回收这些名字，其余条目原样保留。
+
+`tests/engine.test.mjs` 里原来那条断言（`!data.mcpServers.old`）正是按错误行为写的，一并改成「用户条目应保留」。
+
+### 非 Windows 平台会尝试执行 PowerShell
+
+`runner.exists()` 只判断文件在不在。Linux/macOS 上只要 `resources/` 里有 `.ps1`，install 就会去 spawn `powershell.exe` → ENOENT，且不会回退到内置写入。现在 `createRunner` 接 `platform`，非 win32 一律当脚本不存在，走内置托管块路径。
+
+### targets 缩进事故
+
+`targets.cjs` 里 9 个目标条目的 `name:` 字段被顶格写（`scriptArgsRaw: {...},\nname: "Codex",`）。语法合法，但读起来像属性跑到对象外面去了。统一回 6 空格缩进。
+
+### mcp.save 入参保护
+
+`save(input)` 直接读 `input.args` / `input.env`，传 `null` 会抛 TypeError。改成先归一化成对象。
+
+### 新增回归（+2，共 8 个）
+
+- `mcp：合并而不是覆盖，本工具写过的条目才会被回收`
+- `runner：非 Windows 平台不认 PowerShell 脚本，回退内置写入`
+
+### 本地工作副本已同步并验证
+
+`deliverables/goblin-v02` 同步了 9 个引擎文件与 2 个测试，那边实跑：**39 用例通过、`tsc --noEmit` 0 错误、`npm run build` 成功**。
+
 ## 0.3.2 · 引擎架构审查与修复（2026-12-04）
 
 通读 `electron/engine/` 全模块后修的 10 处逻辑问题。都不是风格问题，是会改变结果的那种。

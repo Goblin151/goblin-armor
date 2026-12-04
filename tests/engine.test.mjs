@@ -155,7 +155,8 @@ test("MCP 合并写入并保留原有字段", async () => {
   assert.equal(data.theme, "dark");
   assert.ok(data.mcpServers.files);
   assert.ok(!data.mcpServers.off, "禁用项不应写入");
-  assert.ok(!data.mcpServers.old, "mcpServers 由工具全量接管");
+  // 界面文案承诺「合并到现有的 mcpServers 节点」，用户自己配的条目必须留着
+  assert.ok(data.mcpServers.old, "用户已有的 mcpServers 条目应保留");
 });
 
 test("补丁：等长替换、超长拒绝、asar integrity 重算", () => {

@@ -38,14 +38,18 @@ function decode(buf) {
   }
 }
 
-function createRunner({ resourcesDir, onLog = () => {}, onStatus = () => {} }) {
+function createRunner({ resourcesDir, platform = process.platform, onLog = () => {}, onStatus = () => {} }) {
   let child = null;
+  // 脚本是 PowerShell，只有 Windows 能跑。非 Windows 上当它不存在，
+  // 让上层回退到内置写入，而不是跑到一半报 spawn ENOENT。
+  const scriptUsable = platform === "win32";
 
   function scriptPath(name) {
     return path.join(resourcesDir, name);
   }
 
   function exists(name) {
+    if (!scriptUsable) return false;
     try {
       return fs.existsSync(scriptPath(name));
     } catch {
@@ -169,7 +173,7 @@ function createRunner({ resourcesDir, onLog = () => {}, onStatus = () => {} }) {
     }
   }
 
-  return { run, kill, exists, scriptPath, paramNames, INSTALL_TIMEOUT, SHORT_TIMEOUT };
+  return { run, kill, exists, scriptPath, paramNames, scriptUsable, INSTALL_TIMEOUT, SHORT_TIMEOUT };
 }
 
 module.exports = { createRunner, decode, INSTALL_TIMEOUT, SHORT_TIMEOUT };

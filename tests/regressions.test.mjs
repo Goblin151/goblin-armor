@@ -123,3 +123,38 @@ test("uninstall：清掉安装时落盘的载荷暂存", async () => {
   assert.deepEqual(left, [], "卸载后不应残留本目标的载荷暂存");
   void staged;
 });
+
+test("mcp：合并而不是覆盖，本工具写过的条目才会被回收", async () => {
+  const sb = sandbox();
+  const target = path.join(sb.home, ".claude.json");
+  fs.writeFileSync(
+    target,
+    JSON.stringify({ theme: "dark", mcpServers: { mine: { command: "user-own" } } }),
+    "utf8",
+  );
+
+  sb.engine.mcp.save({ name: "files", command: "npx", args: [], enabled: true });
+  sb.engine.mcp.apply("claude-code");
+  let data = JSON.parse(fs.readFileSync(target, "utf8"));
+  assert.ok(data.mcpServers.files, "本工具的条目已写入");
+  assert.ok(data.mcpServers.mine, "用户自己的条目必须保留");
+  assert.equal(data.theme, "dark", "其它字段不动");
+
+  // 把本工具的条目删掉再应用：只回收自己写过的那条，用户那条仍在
+  const mineId = sb.engine.mcp.list().servers.find((s) => s.name === "files").id;
+  sb.engine.mcp.remove(mineId);
+  sb.engine.mcp.apply("claude-code");
+  data = JSON.parse(fs.readFileSync(target, "utf8"));
+  assert.ok(!data.mcpServers.files, "本工具写过的条目被回收");
+  assert.ok(data.mcpServers.mine, "用户条目依然在");
+});
+
+test("runner：非 Windows 平台不认 PowerShell 脚本，回退内置写入", async () => {
+  const sb = sandbox();
+  // 沙箱 platform 是 linux；即使 resources 里放了 ps1 也不应尝试执行
+  fs.writeFileSync(path.join(sb.resourcesDir, "install.ps1"), "# stub\n", "utf8");
+  const res = await sb.engine.install({ targetId: "claude", promptId: "test-core" });
+  assert.equal(res.ok, true, JSON.stringify(res));
+  assert.notEqual(res.steps[1] && res.steps[1].title, "调用注入脚本", "不应走脚本路径");
+});
+

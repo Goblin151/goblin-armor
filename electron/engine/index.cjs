@@ -31,7 +31,7 @@ const { createWatcher } = require("./watch.cjs");
 const probe = require("./probe.cjs");
 const { createRunner } = require("./runner.cjs");
 
-const VERSION = "0.3.2";
+const VERSION = "0.3.3";
 const CODENAME = "Goblin Armor · Unified Kernel";
 
 const DEFAULT_PREFS = {
@@ -81,6 +81,7 @@ function createEngine(options) {
   const mcp = createMcpStore({ userData, targets: mcpTargets, backupRoot });
   const runner = createRunner({
     resourcesDir,
+    platform,
     onLog: (level, scope, text) => log(level === "debug" ? "debug" : level === "error" ? "error" : "info", scope, text),
     onStatus: (label, state) => status(label, state),
   });

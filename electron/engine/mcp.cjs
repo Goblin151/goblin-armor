@@ -31,17 +31,18 @@ function createMcpStore({ userData, targets, backupRoot, keep = 5 }) {
   }
 
   function save(input) {
-    const name = String((input && input.name) || "").trim();
-    const command = String((input && input.command) || "").trim();
+    const src = input && typeof input === "object" ? input : {};
+    const name = String(src.name || "").trim();
+    const command = String(src.command || "").trim();
     if (!name || !command) throw new Error("名称与命令不能为空");
     const list = readAll();
     const server = {
-      id: String((input && input.id) || "").trim() || "mcp-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6),
+      id: String(src.id || "").trim() || "mcp-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6),
       name,
       command,
-      args: Array.isArray(input.args) ? input.args.map(String) : String(input.args || "").split(/\s+/).filter(Boolean),
-      env: input.env && typeof input.env === "object" ? input.env : {},
-      enabled: input.enabled !== false,
+      args: Array.isArray(src.args) ? src.args.map(String) : String(src.args || "").split(/\s+/).filter(Boolean),
+      env: src.env && typeof src.env === "object" ? src.env : {},
+      enabled: src.enabled !== false,
     };
     const i = list.findIndex((x) => x.id === server.id);
     if (i >= 0) list[i] = server;
@@ -72,9 +73,29 @@ function createMcpStore({ userData, targets, backupRoot, keep = 5 }) {
         throw new Error("目标配置不是合法 JSON，已中止：" + target.file);
       }
     }
-    data.mcpServers = mcpServers;
+    if (!data || typeof data !== "object" || Array.isArray(data)) data = {};
+    const existing = data.mcpServers && typeof data.mcpServers === "object" && !Array.isArray(data.mcpServers) ? data.mcpServers : {};
+
+    /*
+      合并而不是覆盖。
+      以前这里直接 `data.mcpServers = mcpServers`，用户自己在 Claude Desktop /
+      Cursor 里配的服务器会被整段抹掉 —— 那是用户资产，不是我们的。
+      做法：只在「本工具上次写过的名字」范围内回收，其余条目原样保留。
+    */
+    const appliedFile = path.join(userData, "mcp-applied.json");
+    const applied = f.readJson(appliedFile, {});
+    const prevNames = Array.isArray(applied[targetId]) ? applied[targetId] : [];
+    const merged = { ...existing };
+    for (const name of prevNames) {
+      if (!Object.prototype.hasOwnProperty.call(mcpServers, name)) delete merged[name];
+    }
+    Object.assign(merged, mcpServers);
+    data.mcpServers = merged;
+
     f.writeTextAtomic(target.file, JSON.stringify(data, null, 2) + "\n", { backupRoot, scope: "mcp", keep });
-    return { target: targetId, path: target.file, count: enabled.length };
+    applied[targetId] = Object.keys(mcpServers);
+    f.writeJson(appliedFile, applied);
+    return { target: targetId, path: target.file, count: enabled.length, kept: Object.keys(merged).length - Object.keys(mcpServers).length };
   }
 
   return { list, save, remove, apply, file };
