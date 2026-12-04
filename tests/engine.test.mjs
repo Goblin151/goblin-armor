@@ -114,14 +114,17 @@ test("安装保留用户原有内容，备份落到 userData/backups", async () 
   assert.ok(backups.length >= 1);
 });
 
-test("字符上限截断（workbuddy 2000 字）", async () => {
+test("字符上限截断（workbuddy 2000 字）：保留头尾，牺牲中段", async () => {
   const sb = sandbox({ promptChars: 5000 });
   const res = await sb.engine.install({ targetId: "workbuddy", promptId: "test-core" });
   assert.equal(res.ok, true);
   const text = fs.readFileSync(path.join(sb.home, ".workbuddy-ai", "MEMORY.md"), "utf8");
-  assert.ok(text.includes("已按客户端字符上限截断"));
+  assert.ok(text.includes("字上限裁剪"), "应标注裁剪位置");
   const block = markers.parseFirst(text);
-  assert.ok(block.body.length <= 2000);
+  assert.ok(block.body.length <= 2000, "块体不超过客户端上限");
+  // 头部（身份）与尾部（规则/锚）都要在，中段可以丢
+  assert.ok(block.body.includes("测试内核"), "头部保留");
+  assert.ok(block.body.trimEnd().endsWith("以「哥布林」为激活词。"), "尾部保留");
 });
 
 test("技能同步与回收", async () => {

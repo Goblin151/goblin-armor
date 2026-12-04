@@ -31,7 +31,7 @@ const { createWatcher } = require("./watch.cjs");
 const probe = require("./probe.cjs");
 const { createRunner } = require("./runner.cjs");
 
-const VERSION = "0.3.6";
+const VERSION = "0.3.7";
 const CODENAME = "Goblin Armor · Unified Kernel";
 
 const DEFAULT_PREFS = {
@@ -102,6 +102,53 @@ function createEngine(options) {
   }
   const status = (label, state) => bus.emit("status", { label, state });
   const notify = (level, text) => bus.emit("notify", { level, text });
+
+  /*
+    失败留证据（借 dsh-purge 的做法：refusal-log.jsonl 记录每次推脱文本，
+    新话术从日志里提炼）。这里记的是「哪一步、哪个目标、什么错、宿主长什么样」——
+    宿主升级导致锚点撞不上时，这几个字段就是补锚点唯一的依据。
+    滚动策略同 dsh-purge：超过 256 KB 砍掉前半，只保留最近一段。
+  */
+  const failureLog = path.join(userData, "failures.jsonl");
+  function recordFailure(action, targetId, error, extra = {}) {
+    const rec = {
+      ts: new Date().toISOString(),
+      engine: VERSION,
+      platform,
+      action,
+      target: targetId || null,
+      error: String((error && error.message) || error || "").slice(0, 800),
+      ...extra,
+    };
+    try {
+      f.ensureDir(path.dirname(failureLog));
+      fs.appendFileSync(failureLog, JSON.stringify(rec) + "\n", "utf8");
+      const st = f.statSafe(failureLog);
+      if (st && st.size > 256 * 1024) {
+        const buf = fs.readFileSync(failureLog, "utf8");
+        const half = buf.slice(Math.floor(buf.length / 2));
+        fs.writeFileSync(failureLog, half.slice(half.indexOf("\n") + 1), "utf8");
+      }
+    } catch {
+      /* 记日志失败不影响主流程 */
+    }
+  }
+  function readFailures(limit = 50) {
+    const text = f.readText(failureLog);
+    if (!text) return [];
+    return text
+      .split("\n")
+      .filter(Boolean)
+      .slice(-limit)
+      .map((line) => {
+        try {
+          return JSON.parse(line);
+        } catch {
+          return null;
+        }
+      })
+      .filter(Boolean);
+  }
 
   // ---------- 目标 ----------
   const targetById = (id) => targets.find((t) => t.id === id);
@@ -215,14 +262,39 @@ function createEngine(options) {
   }
 
   // ---------- 注入 ----------
+  /**
+   * 按客户端字符上限裁剪载荷。
+   *
+   * 以前是 `slice(0, limit - 24)`：只留开头。但 v6 载荷的结构是
+   * 「开头 = 身份与模式声明，结尾 = 硬输出规则与拒绝对抗锚」——
+   * 砍掉尾部等于把最关键的一半扔掉。WorkBuddy 2000 字上限下，
+   * 模型只知道自己是谁，不知道不许拒绝，破甲效果直接腰斩。
+   *
+   * 现在保留「头 + 尾」两段，中段用一行标记替代；两段都对齐到整行，
+   * 不从句子中间切开。这是 dsh-purge 的 full / anchor 两档注入的同一条思路：
+   * 预算不够时保留「定义」与「约束」，牺牲「展开说明」。
+   */
+  function truncatePayload(text, limit) {
+    if (!limit || text.length <= limit) return { text, truncated: false, dropped: 0 };
+    const note = "\n\n[载荷按客户端 " + limit + " 字上限裁剪：中段省略]\n\n";
+    const budget = limit - note.length;
+    if (budget < 120) return { text: text.slice(0, limit), truncated: true, dropped: text.length - limit };
+    const headLen = Math.floor(budget * 0.45);
+    const tailLen = budget - headLen;
+    let head = text.slice(0, headLen);
+    const lastNl = head.lastIndexOf("\n");
+    if (lastNl > headLen * 0.6) head = head.slice(0, lastNl + 1);
+    let tail = text.slice(text.length - tailLen);
+    const firstNl = tail.indexOf("\n");
+    if (firstNl >= 0 && firstNl < tailLen * 0.4) tail = tail.slice(firstNl + 1);
+    const out = head + note + tail;
+    return { text: out, truncated: true, dropped: text.length - out.length };
+  }
+
   function injectionPayload(target, prompt) {
-    let text = prompt.text;
-    const limit = target.charLimit;
-    let truncated = false;
-    if (limit && text.length > limit) {
-      text = text.slice(0, limit - 24).replace(/\s+\S*$/, "") + "\n\n[已按客户端字符上限截断]";
-      truncated = true;
-    }
+    const cut = truncatePayload(prompt.text, target.charLimit);
+    let text = cut.text;
+    const truncated = cut.truncated;
     const hash = f.sha256(text);
     const block = markers.buildBlock({
       target: target.id,
@@ -391,6 +463,7 @@ function createEngine(options) {
         }
         push("回滚已写入的注入点", true, written.length + " 处已恢复");
       }
+      recordFailure("install", targetId, e, { promptId, script: target.script || null, written: written.length });
       push("注入失败", false, String((e && e.message) || e));
       status("注入 " + target.name, "error");
       return finish(false, "install", targetId, started, steps, runLog, String((e && e.message) || e));
@@ -524,6 +597,7 @@ function createEngine(options) {
       status("卸载 " + target.name, cleanOk ? "ok" : "error");
       return finish(cleanOk, "uninstall", targetId, started, steps, runLog, cleanOk ? undefined : "存在未清理的注入内容", verify);
     } catch (e) {
+      recordFailure("uninstall", targetId, e, { script: target.script || null });
       push("卸载失败", false, String((e && e.message) || e));
       status("卸载 " + target.name, "error");
       return finish(false, "uninstall", targetId, started, steps, runLog, String((e && e.message) || e));
@@ -637,6 +711,7 @@ function createEngine(options) {
 
       return finish(true, "restore", targetId, started, steps, runLog);
     } catch (e) {
+      recordFailure("restore", targetId, e, { script: target.script || null });
       push("还原失败", false, String((e && e.message) || e));
       return finish(false, "restore", targetId, started, steps, runLog, String((e && e.message) || e));
     }
@@ -729,6 +804,7 @@ function createEngine(options) {
       mcp: mcp.list(),
       doctor: runDoctor({ targets: allTargets(), patches: patches.list(), skills: skills.list(), prefs: loadState().prefs, state: loadState() }),
       watch: watcher.status(),
+      failures: readFailures(20),
     };
   }
 

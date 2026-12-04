@@ -1,4 +1,4 @@
-# 哥布林破甲 v0.3.6
+# 哥布林破甲 v0.3.7
 
 ![overview](docs/screenshots/overview.png)
 
@@ -225,7 +225,7 @@ goblin-v02/
 
 | 分支 | 内容 |
 |---|---|
-| `main` | v0.3.6 源码工程（本页） |
+| `main` | v0.3.7 源码工程（本页） |
 | [`desktop-v4.4`](../../tree/desktop-v4.4) | 桌面归档：v4.4 便携版的 `resources`（codex-skills 59/63/107 三版、lazy-pack-v5、dsh-purge-kit 1.1.71-rc2.14.2 含 99 条补丁）+ 三包独立分发的技能合集（DSH 150 / Codex 106 / Codex 60） |
 
 两个分支无共同历史。v4.4 分支里没放 exe（188 MB×3）和 asar 备份（203 MB），只保留源码与资源。

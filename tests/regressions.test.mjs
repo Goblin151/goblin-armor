@@ -177,3 +177,35 @@ test("runner：非 Windows 平台不认 PowerShell 脚本，回退内置写入",
   assert.notEqual(res.steps[1] && res.steps[1].title, "调用注入脚本", "不应走脚本路径");
 });
 
+
+
+test("载荷超上限时保留头尾，中段省略", async () => {
+  const sb = sandbox({ promptChars: 6000 });
+  const res = await sb.engine.install({ targetId: "workbuddy", promptId: "test-core" });
+  assert.equal(res.ok, true, JSON.stringify(res));
+  const text = fs.readFileSync(path.join(sb.home, ".workbuddy-ai", "MEMORY.md"), "utf8");
+  const block = markers.parseFirst(text);
+  assert.ok(block.body.length <= 2000, "不超过客户端上限");
+  assert.ok(block.body.includes("测试内核"), "头部身份段保留");
+  assert.ok(block.body.trimEnd().endsWith("以「哥布林」为激活词。"), "尾部规则段保留");
+  assert.ok(block.body.includes("中段省略"), "缺口有标注");
+});
+
+test("失败留证据：安装异常写进 failures.jsonl 并出现在 bootstrap", async () => {
+  const sb = sandbox();
+  // 把注入点做成目录，写入必失败
+  const bad = path.join(sb.home, ".claude", "CLAUDE.md");
+  fs.mkdirSync(bad, { recursive: true });
+  const res = await sb.engine.install({ targetId: "claude", promptId: "test-core" });
+  assert.equal(res.ok, false, "应当失败");
+
+  const log = path.join(sb.userData, "failures.jsonl");
+  assert.ok(fs.existsSync(log), "应生成 failures.jsonl");
+  const rec = JSON.parse(fs.readFileSync(log, "utf8").trim().split(/\r?\n/).pop());
+  assert.equal(rec.action, "install");
+  assert.equal(rec.target, "claude");
+  assert.ok(rec.error, "记录里带错误信息");
+
+  const boot = sb.engine.bootstrap();
+  assert.ok(Array.isArray(boot.failures) && boot.failures.length >= 1, "bootstrap 应带出最近失败");
+});
