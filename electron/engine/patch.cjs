@@ -240,7 +240,7 @@ function apply(entry, { backupRoot, keep = 5 } = {}) {
   const { changed, headerPatched } = patchAsar(out, entry);
   const bak = file + BAK;
   if (!f.exists(bak)) fs.copyFileSync(file, bak);
-  const tmp = file + ".goblin.tmp";
+  const tmp = file + ".goblin-" + process.pid + ".tmp";
   fs.writeFileSync(tmp, out);
   try {
     fs.renameSync(tmp, file);
@@ -260,7 +260,19 @@ function revert(entry) {
   if (!file) throw new Error("找不到目标文件");
   const bak = file + BAK;
   if (!f.exists(bak)) throw new Error("没有备份，无法还原：" + bak);
-  fs.copyFileSync(bak, file);
+  // 原子还原：直接 copyFile 覆盖，中途失败会留下半截 asar（宿主直接起不来）
+  const tmp = file + ".goblin-revert-" + process.pid + ".tmp";
+  fs.copyFileSync(bak, tmp);
+  try {
+    fs.renameSync(tmp, file);
+  } catch (e) {
+    try {
+      fs.unlinkSync(tmp);
+    } catch {
+      /* ignore */
+    }
+    throw new Error("还原失败（文件可能被占用）：" + String((e && e.message) || e));
+  }
   return { file, restoredFrom: bak, size: fs.statSync(file).size };
 }
 

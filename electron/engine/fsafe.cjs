@@ -133,8 +133,11 @@ function writeTextAtomic(file, text, opts = {}) {
   const original = readText(file);
   const eol = detectEol(original || "");
   const body = normalizeTo(text, eol);
+  // 预览不该落盘：连备份都不该产生，否则 dryRun 会把真备份挤掉
+  if (dryRun) {
+    return { ok: true, backup: null, bytes: Buffer.byteLength(body, "utf8"), dryRun: true };
+  }
   const backup = stat && backupRoot ? backupFile(file, backupRoot, scope, keep) : null;
-  if (dryRun) return { ok: true, backup, bytes: Buffer.byteLength(body, "utf8"), dryRun: true };
 
   ensureDir(path.dirname(file));
   const tmp = path.join(path.dirname(file), "." + path.basename(file) + ".goblin-" + process.pid + ".tmp");

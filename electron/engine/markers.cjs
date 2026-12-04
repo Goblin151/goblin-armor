@@ -135,14 +135,19 @@ function stripAll(text) {
   return { text: out, removed };
 }
 
-/** 清理摘除后留下的连续空行（最多留一个空行）。 */
+/**
+ * 清理摘除后留下的连续空行（最多留一个空行）。
+ *
+ * 只动空行，不动行尾空格、不强行换行风格 —— 这里处理的是用户自己的
+ * CLAUDE.md / AGENTS.md，行尾空格和 CRLF 都可能是他有意为之，格式化
+ * 等于偷偷改了用户的文件（而且卸载后也回不去）。
+ * 换行风格由 fsafe.writeTextAtomic 在落盘时按原文件统一。
+ */
 function tidy(text) {
   return String(text || "")
-    .replace(/\r\n/g, "\n")
-    .replace(/[ \t]+\n/g, "\n")
-    .replace(/\n{3,}/g, "\n\n")
-    .replace(/^\n+/, "")
-    .replace(/\s+$/, "\n");
+    .replace(/(?:\r?\n){3,}/g, (m) => (m.includes("\r\n") ? "\r\n\r\n" : "\n\n"))
+    .replace(/^(?:\r?\n)+/, "")
+    .replace(/(?:\r?\n)+$/, (m) => (m.includes("\r\n") ? "\r\n" : "\n"));
 }
 
 /**

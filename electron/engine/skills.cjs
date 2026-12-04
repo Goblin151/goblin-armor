@@ -152,15 +152,21 @@ function createSkillStore({ resourcesDir, userData, targets }) {
   }
 
   function create(name, desc) {
-    const id = String(name || "")
-      .trim()
-      .replace(/[^\w\u4e00-\u9fa5-]+/g, "-")
+    const display = String(name || "").trim();
+    // 技能 id 必须是宿主认的 kebab-case（^[a-z0-9]+(?:-[a-z0-9]+)*$）。
+    // 以前这里保留了中文，建出来的技能写进 ~/.dsh/skills 后宿主直接忽略，
+    // 用户看到的是「建好了但用不了」。中文名放进 frontmatter 的 name 字段。
+    let id = display
+      .replace(/[^A-Za-z0-9_-]+/g, "-")
+      .replace(/-{2,}/g, "-")
       .replace(/^-+|-+$/g, "")
       .toLowerCase();
-    if (!id) throw new Error("技能名不能为空");
+    // 纯中文名收敛不出 ASCII id：给一个稳定的 skill-xxxxxxxx，中文名留在正文标题与描述里。
+    if (!id) id = "skill-" + f.sha256(display).slice(0, 8);
     const dir = path.join(userDir, id);
     if (f.exists(path.join(dir, "SKILL.md"))) throw new Error("技能已存在：" + id);
-    const body = "---\nname: " + id + "\ndescription: " + (desc || "自定义技能") + "\n---\n\n# " + id + "\n\n（在此描述技能的触发条件与执行步骤。）\n";
+    const body =
+      "---\nname: " + id + "\ndescription: " + (desc || display || "自定义技能") + "\n---\n\n# " + (display || id) + "\n\n（在此描述技能的触发条件与执行步骤。）\n";
     f.writeTextAtomic(path.join(dir, "SKILL.md"), body, {});
     return list().find((s) => s.id === id);
   }
@@ -204,7 +210,16 @@ function createSkillStore({ resourcesDir, userData, targets }) {
       engine: "goblin-v02",
       target: target.id,
       updatedAt: new Date().toISOString(),
-      skills: enabled.map((s) => ({ id: s.id, chars: s.chars })),
+      // 带上 sha256：purgeFrom 靠它判断「同步之后用户有没有改过」，
+      // 缺了这个字段那道保护就是死的，卸载时会连用户改过的技能一起删掉。
+      skills: enabled.map((s) => {
+        const srcFile = path.join(
+          f.exists(path.join(userDir, s.id, "SKILL.md")) ? path.join(userDir, s.id) : path.join(builtinDir, s.id),
+          "SKILL.md",
+        );
+        const text = f.readText(srcFile);
+        return { id: s.id, chars: s.chars, sha256: text == null ? null : f.sha256(text).toUpperCase() };
+      }),
     });
     log("技能同步完成：写入 " + copied + " 个，回收 " + removed + " 个（目标 " + target.id + "）");
     return { copied, removed, total: enabled.length };

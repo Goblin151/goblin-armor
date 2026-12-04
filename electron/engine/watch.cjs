@@ -89,16 +89,25 @@ function createWatcher({ getTargets, installs, prefs, verifySync, reinstall, log
         continue;
       }
       let chunk = "";
+      let fd = null;
       try {
-        const fd = fs.openSync(file, "r");
+        fd = fs.openSync(file, "r");
         const len = Math.min(st.size - known, 64 * 1024);
         const buf = Buffer.alloc(len);
         fs.readSync(fd, buf, 0, len, known);
-        fs.closeSync(fd);
         chunk = buf.toString("utf8");
       } catch {
         knownSessions.set(file, st.size);
         continue;
+      } finally {
+        // readSync 抛错时也要关掉，否则长期运行会攒下一堆句柄
+        if (fd !== null) {
+          try {
+            fs.closeSync(fd);
+          } catch {
+            /* ignore */
+          }
+        }
       }
       knownSessions.set(file, st.size);
       const low = chunk.toLowerCase();

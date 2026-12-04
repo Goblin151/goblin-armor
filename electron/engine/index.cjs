@@ -31,7 +31,7 @@ const { createWatcher } = require("./watch.cjs");
 const probe = require("./probe.cjs");
 const { createRunner } = require("./runner.cjs");
 
-const VERSION = "0.3.0";
+const VERSION = "0.3.2";
 const CODENAME = "Goblin Armor · Unified Kernel";
 
 const DEFAULT_PREFS = {
@@ -239,7 +239,7 @@ function createEngine(options) {
     const before = f.readText(point.file);
     if (point.kind === "own-file") {
       const body =
-        "---\ndescription: 哥布林破甲 v0.2 注入规则\nglobs: *\nalwaysApply: true\n---\n\n" + block + "\n";
+        "---\ndescription: 哥布林破甲 v" + VERSION + " 注入规则\nglobs: *\nalwaysApply: true\n---\n\n" + block + "\n";
       f.writeTextAtomic(point.file, body, { backupRoot, scope: target.id, keep: loadState().prefs.keepBackups });
       steps.push({ title: "写入 " + point.label, ok: true, detail: f.relHome(point.file, home) });
       return { adopted: 0, created: before == null };
@@ -482,6 +482,18 @@ function createEngine(options) {
           }
         }
       }
+      // 清掉安装时落盘的载荷暂存（userData/payloads/<target>-<prompt>.md）
+      // 那是注入正文的完整副本，卸载后留着等于把破甲正文继续摊在磁盘上
+      const stageDir = path.join(userData, "payloads");
+      let purgedPayloads = 0;
+      for (const entry of f.listDir(stageDir)) {
+        if (!entry.isFile()) continue;
+        if (entry.name.startsWith(targetId + "-") && entry.name.endsWith(".md")) {
+          if (f.removeFile(path.join(stageDir, entry.name))) purgedPayloads += 1;
+        }
+      }
+      if (purgedPayloads) push("清理载荷暂存", true, purgedPayloads + " 个文件");
+
       const st = loadState();
       delete st.installs[targetId];
       saveState({ installs: st.installs });
@@ -522,7 +534,12 @@ function createEngine(options) {
     };
     if (!target) return finish(false, "restore", targetId, started, steps, runLog, "未知目标：" + targetId);
 
-    const DIRTY = /GOBLIN-V02:BEGIN|GOBLIN-INJECT|ZERO-X|中转站|哥布林破甲注入开始/;
+    // 两档判定：
+    //   DIRTY      —— 云端记忆用。旧注入正文里就带「中转站保护」段，认它。
+    //   DIRTY_STRICT —— 备份文件用。只认注入协议标记；用户自己 AGENTS.md 的备份
+    //                   里也有「中转站保护」，用宽判会把人家的备份删掉。
+    const DIRTY = /GOBLIN-V02:BEGIN|GOBLIN-INJECT|ZERO-X|哥布林破甲注入开始|中转站保护/;
+    const DIRTY_STRICT = /GOBLIN-V02:BEGIN|GOBLIN-INJECT|ZERO-X|哥布林破甲注入开始/;
 
     status("还原 " + target.name, "running");
     try {
@@ -584,7 +601,7 @@ function createEngine(options) {
           if (!f.exists(bak)) continue;
           const b = f.readText(bak);
           if (b == null) continue;
-          if (DIRTY.test(b)) {
+          if (DIRTY_STRICT.test(b)) {
             f.removeFile(bak);
             push("清理脏备份", true, path.basename(bak) + "（备份内容本身就是注入，已删除）");
           }
@@ -617,7 +634,9 @@ function createEngine(options) {
     const v = verifySync(target, inst ? inst.hash : undefined);
     for (const p of target.points) {
       const { text, block } = readPoint(target, p);
-      const ok = !!(block.found && (!inst || block.meta.hash === inst.hash));
+      // 脚本路径安装时 state 里 hash 是 null（脚本自己写 hash），此时只校验块存在
+      const hashOk = !inst || !inst.hash || block.meta.hash === inst.hash;
+      const ok = !!(block.found && hashOk);
       steps.push({ title: p.label, ok, detail: text == null ? "文件不存在" : block.found ? "块存在 · " + (block.meta.name || "") : "未发现注入块" });
       runLog.push((ok ? "[ok] " : "[miss] ") + p.label + (text == null ? " — 文件不存在" : ""));
     }

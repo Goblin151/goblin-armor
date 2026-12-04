@@ -1,5 +1,56 @@
 # 变更记录
 
+## 0.3.2 · 引擎架构审查与修复（2026-12-04）
+
+通读 `electron/engine/` 全模块后修的 10 处逻辑问题。都不是风格问题，是会改变结果的那种。
+
+### 文件保真
+
+| 位置 | 问题 | 修法 |
+|---|---|---|
+| `markers.tidy` | 声称「用户原有内容一个字都不动」，实际会把整个文件 CRLF 转 LF、删掉每行行尾空格、把 3 个以上连续空行压成 1 个 | 只压缩空行，不动行尾与换行风格；换行由 `fsafe.writeTextAtomic` 按原文件统一 |
+| `writePoint` | own-file 的 frontmatter 硬编码 `哥布林破甲 v0.2 注入规则`，0.3.x 里还写着 v0.2 | 改用 `VERSION` 常量 |
+
+### 备份与还原
+
+| 位置 | 问题 | 修法 |
+|---|---|---|
+| `fsafe.writeTextAtomic` | `dryRun` 先执行 `backupFile` 再返回 → 预览操作会真的写备份，还会按保留份数把**真备份挤掉** | dryRun 提前返回，不碰磁盘 |
+| `patch.revert` | `copyFileSync(bak, file)` 直接覆盖 asar，中途失败会留半截文件，宿主直接起不来 | 改成临时文件 + rename，原子还原 |
+| `patch.apply` | 临时文件名固定 `.goblin.tmp`，并发调用互相踩 | 加进程 pid |
+
+### 状态判定
+
+| 位置 | 问题 | 修法 |
+|---|---|---|
+| `engine.verify` | 脚本路径安装时 state 里 `hash` 是 `null`，判定写成 `block.meta.hash === inst.hash` → 块明明在，界面一律显示 miss | 加 `!inst.hash` 短路：没记哈希就只校验块存在 |
+| `restoreMemory` 的 `DIRTY` | 正则含「中转站」三字，用户自己的 `.bak` 里只要出现这词就被当注入残余**删除** | 拆两档：云端记忆宽判（旧注入正文确实含该段），备份文件严判（只认协议标记） |
+| `skills.syncTo` | 清单只记 `{id, chars}`，不写 `sha256`；而 `purgeFrom` 靠 sha256 判断「同步后用户改没改过」→ 那道保护一直是死的，卸载会连用户改过的技能一起删 | 清单写入大写 sha256，保护生效 |
+
+### 技能与残留
+
+| 位置 | 问题 | 修法 |
+|---|---|---|
+| `skills.create` | id 允许中文（`[\u4e00-\u9fa5]`），但宿主技能名要求 kebab-case → 建出来的技能写进 `~/.dsh/skills` 后被静默忽略，用户看到「建好了但用不了」 | 中文名收敛成 `skill-<sha 前 8 位>`，原中文名留在正文标题与 description |
+| `uninstall` | 不清 `userData/payloads/<target>-<prompt>.md` —— 那是注入正文的完整副本，卸载后继续摊在磁盘上 | 卸载时按目标前缀清理 |
+
+### 资源泄漏
+
+| 位置 | 问题 | 修法 |
+|---|---|---|
+| `watch.checkCompaction` | `readSync` 抛错时 `closeSync` 被跳过，长期运行攒文件句柄 | try/finally 里关 fd |
+
+### 新增回归测试
+
+`tests/regressions.test.mjs`（6 个用例）锁住上面几条：CRLF 与行尾空格保真、摘块后空行不被压平、dryRun 不落盘、清单 sha256 与「改过不强删」、中文名 id 收敛、卸载清载荷暂存。
+
+全量：engine 9 + probe 9 + script-routing 6 + skills-lifecycle 7 + regressions 6 = **37 通过**。
+
+### 记录但未改的
+
+- `patch.patchAsar` 的非 integrity 分支（`entry.anchors` 直接在整份 asar 上替换）没有按 `asarPath` 限定范围，理论上可能改到 header 或别的 entry。当前 Electron 30+ 的 asar 都带 integrity，走不到这条路；要改得先补 asar 头部定位的测试。
+- `watch.checkDrift` 在 `autoHeal` 开着时会自动补写注入块。逻辑本身是按设计，但编辑器保存瞬间的读取可能触发误判（已有 5 分钟退避）。属于策略问题，不是缺陷。
+
 ## 0.3.1 · 优化 DSH 破甲链路（2026-12-01）
 
 把实际在 DSH 里跑的那套破甲配置固化进包，替换掉 0.3.0 随包的旧载荷。
