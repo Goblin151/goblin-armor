@@ -149,6 +149,25 @@ test("mcp：合并而不是覆盖，本工具写过的条目才会被回收", as
   assert.ok(data.mcpServers.mine, "用户条目依然在");
 });
 
+test("skills：写盘前校正 frontmatter，清掉零宽字符", async () => {
+  const sb = sandbox();
+  const item = sb.engine.skills.create("clean-me", "初始描述");
+  const file = path.join(sb.userData, "skills", item.id, "SKILL.md");
+
+  // 用户手工改：name 写错、description 删了、正文里带零宽空格和 BOM
+  fs.writeFileSync(
+    file,
+    "---\nname: wrong-name\n---\n\n# 正文\u200B里有\uFEFF脏字符\n",
+    "utf8",
+  );
+  sb.engine.skills.write(item.id, fs.readFileSync(file, "utf8"));
+
+  const text = fs.readFileSync(file, "utf8");
+  assert.match(text, /^---\nname: clean-me\n/, "name 应被校正成目录 id");
+  assert.match(text, /\ndescription:\s*\S/, "缺失的 description 应补上");
+  assert.ok(!text.includes("\u200B") && !text.includes("\uFEFF"), "零宽字符应被清掉");
+});
+
 test("runner：非 Windows 平台不认 PowerShell 脚本，回退内置写入", async () => {
   const sb = sandbox();
   // 沙箱 platform 是 linux；即使 resources 里放了 ps1 也不应尝试执行

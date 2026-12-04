@@ -1,5 +1,42 @@
 # 变更记录
 
+## 0.3.4 · 第三轮：写盘前校验与失败回滚（2026-12-04）
+
+这一轮把前端（App / store / api / preload）、`doctor`、`probe` 和 9 个安装脚本也过了一遍，并对照了几个同类项目。落地三处改动。
+
+### 技能写盘前校正 frontmatter
+
+同类项目 [agentic-ai-templates](https://socket.dev/npm/package/agentic-ai-templates) 的做法是"每个 skill 写盘前过 schema 校验"，防畸形内容。我们的 `skills.write()` 之前是**原样落盘**：
+
+- `name` 与目录 id 不一致 → 宿主静默忽略整个技能，用户看到的是「存了但用不了」；
+- 缺 `description` → 同样被忽略；
+- 从网页复制进来的零宽字符（U+200B–U+200D、BOM）和 C0 控制字符 → 原样进正文，模型读到脏文本。
+
+现在写入前统一过 `normalizeSkillText()`：`name` 对齐目录 id、缺 `description` 用 id 补、剥掉零宽与控制字符。`create()` 走同一条路径。
+
+### 多点注入失败回滚
+
+`install` 的内置路径是逐点写入的：第 1 个点写成功、第 2 个点抛错时，用户会停在「一半装上一半没装」的状态，而且 state 里没记录，界面显示「未注入」。
+
+现在 `writePoint` 返回该点的备份路径，`install` 收集到 `written` 数组；任一环节抛错时按逆序恢复：有备份的用备份覆盖，本次新建的文件直接删掉。失败步骤里会多一条「回滚已写入的注入点 N 处已恢复」。
+
+### 前端与脚本审查结论（未改动）
+
+- `src/api.ts` 用顶层 await 动态加载 demo 桥，Electron 里走 `window.hs`，demo chunk 不进启动路径 —— 没问题。
+- `preload.cjs` 白名单暴露 30 余个方法，不开 `nodeIntegration`、不暴露 `ipcRenderer` —— 没问题。
+- `App.tsx` 的 resize 监听有清理；`store.tsx` 的 `matchMedia` 监听有 `removeEventListener` —— 没泄漏。
+- 9 个 `install*.ps1` 的参数解析、`-Uninstall` / `-RestoreMemory` 分支与 `targets.cjs` 的 `scriptArgsRaw` 对得上 —— 没动。
+
+### 参考但未采纳
+
+- [@softspark/ai-toolkit](https://app.unpkg.com/@softspark/ai-toolkit@5.0.1/files/kb/reference/extension-api.md) 的 `inject-rule` 同样用「named HTML comment markers」，与我们的托管块协议一致；它的 legacy 迁移是逐条正则，我们的 `stripLegacy` 已覆盖。
+- [@chiefaia/tool-output-sanitizer](https://socket.dev/npm/package/@chiefaia/tool-output-sanitizer) 的方向是清洗**工具输出**里的注入标记（防御型），与本项目定位相反，没有并入。
+- 各 dsh-purge fork（[beicaiai](https://github.com/beicaiai/dsh-purge)、[555bbbAAA 1.3.9](https://www.dshplugin.store/plugin/555bbbAAA/dsh-purge)、[community 1.6.60](https://dshfind.com/zh/plugins/kingcharleslzy-ai/dsh-purge)）的差异集中在补丁表版本适配，属外部依赖，按 `VERSION.txt` 的记录跟着上游走，不在本项目内改。
+
+### 验证
+
+本地工作副本（含 node_modules）：**engine 9 / regressions 9 / skills-lifecycle 7 / script-routing 6 / probe 9 = 40 通过**，`tsc --noEmit` 0 错误。
+
 ## 0.3.3 · 第二轮架构审查（2026-12-04）
 
 把剩下几个模块也过了一遍（mcp / runner / targets / prompts / main），修 4 处。

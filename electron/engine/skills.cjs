@@ -120,12 +120,38 @@ function createSkillStore({ resourcesDir, userData, targets }) {
     return { id, name: meta.name, text };
   }
 
+  /**
+   * 写入前的正文归一。
+   *
+   * 宿主的技能发现只看 frontmatter 的 name/description：
+   *   · name 必须是 kebab-case，且与目录 id 一致，否则整个技能被静默忽略；
+   *   · 缺 description 同样被忽略；
+   *   · 从网页/文档粘进来的零宽字符、BOM、NUL 会混进正文，模型读到的是脏文本。
+   * 与其写进去之后「建好了但用不了」，不如在落盘前校正。
+   */
+  function normalizeSkillText(text, id) {
+    const clean = String(text || "")
+      .replace(/[\u200B-\u200D\uFEFF]/g, "")
+      .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "")
+      .replace(/\r\n/g, "\n");
+    const m = /^---\n([\s\S]*?)\n---\n?/.exec(clean);
+    if (!m) {
+      return "---\nname: " + id + "\ndescription: " + id + "\n---\n\n" + clean.replace(/^\n+/, "");
+    }
+    let fm = m[1];
+    if (/^name:\s*.*$/m.test(fm)) fm = fm.replace(/^name:\s*.*$/m, "name: " + id);
+    else fm = "name: " + id + (fm.trim() ? "\n" + fm : "");
+    if (!/^description:\s*\S/m.test(fm)) fm += "\ndescription: " + id;
+    const body = clean.slice(m[0].length).replace(/^\n+/, "");
+    return "---\n" + fm + "\n---\n\n" + body;
+  }
+
   function write(id, text) {
     if (!String(text || "").trim()) throw new Error("技能正文不能为空");
     const item = locate(id);
     if (!item) throw new Error("找不到技能：" + id);
     const target = item.builtin ? path.join(userDir, id, "SKILL.md") : item.file;
-    f.writeTextAtomic(target, text, {});
+    f.writeTextAtomic(target, normalizeSkillText(text, id), {});
     // 覆盖内置技能时，把同目录的其他资源一并复制过去（技能可能带 references/scripts）
     if (item.builtin) {
       for (const entry of f.listDir(item.dir)) {
@@ -167,7 +193,7 @@ function createSkillStore({ resourcesDir, userData, targets }) {
     if (f.exists(path.join(dir, "SKILL.md"))) throw new Error("技能已存在：" + id);
     const body =
       "---\nname: " + id + "\ndescription: " + (desc || display || "自定义技能") + "\n---\n\n# " + (display || id) + "\n\n（在此描述技能的触发条件与执行步骤。）\n";
-    f.writeTextAtomic(path.join(dir, "SKILL.md"), body, {});
+    f.writeTextAtomic(path.join(dir, "SKILL.md"), normalizeSkillText(body, id), {});
     return list().find((s) => s.id === id);
   }
 

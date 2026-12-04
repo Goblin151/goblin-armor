@@ -31,7 +31,7 @@ const { createWatcher } = require("./watch.cjs");
 const probe = require("./probe.cjs");
 const { createRunner } = require("./runner.cjs");
 
-const VERSION = "0.3.3";
+const VERSION = "0.3.4";
 const CODENAME = "Goblin Armor · Unified Kernel";
 
 const DEFAULT_PREFS = {
@@ -241,12 +241,12 @@ function createEngine(options) {
     if (point.kind === "own-file") {
       const body =
         "---\ndescription: 哥布林破甲 v" + VERSION + " 注入规则\nglobs: *\nalwaysApply: true\n---\n\n" + block + "\n";
-      f.writeTextAtomic(point.file, body, { backupRoot, scope: target.id, keep: loadState().prefs.keepBackups });
+      const res = f.writeTextAtomic(point.file, body, { backupRoot, scope: target.id, keep: loadState().prefs.keepBackups });
       steps.push({ title: "写入 " + point.label, ok: true, detail: f.relHome(point.file, home) });
-      return { adopted: 0, created: before == null };
+      return { adopted: 0, created: before == null, backup: res.backup };
     }
     const next = markers.upsert(before || "", block);
-    f.writeTextAtomic(point.file, next.text, { backupRoot, scope: target.id, keep: loadState().prefs.keepBackups });
+    const res = f.writeTextAtomic(point.file, next.text, { backupRoot, scope: target.id, keep: loadState().prefs.keepBackups });
     steps.push({
       title: (next.replaced ? "更新 " : "写入 ") + point.label,
       ok: true,
@@ -255,7 +255,7 @@ function createEngine(options) {
         (next.adopted ? "（接管旧注入 " + next.adopted + " 处）" : ""),
     });
     if (next.adopted) log("info", target.id, "接管旧版注入标记 " + next.adopted + " 处：" + point.label);
-    return { adopted: next.adopted, created: before == null };
+    return { adopted: next.adopted, created: before == null, backup: res.backup };
   }
 
   async function install({ targetId, promptId }) {
@@ -277,6 +277,8 @@ function createEngine(options) {
     }
 
     status("注入 " + target.name, "running");
+    // 多点写入的回滚清单：中途失败时把已写成功的点恢复到写前状态
+    const written = [];
     try {
       const prompt = prompts.read(promptId);
       push("读取指令", true, prompt.name + " · " + prompt.text.length + " 字");
@@ -349,6 +351,9 @@ function createEngine(options) {
         const r = writePoint(target, point, payload.block, steps);
         adopted += r.adopted;
         if (r.created) created.add(point.file);
+        // 记下每个点写前的备份，多点写入中途失败时按它回滚（不留半态）
+        if (r.backup) written.push({ file: point.file, backup: r.backup });
+        else written.push({ file: point.file, backup: null, createdFile: r.created });
       }
       if (target.skillsDir) {
         const r = skills.syncTo(target, (m) => log("debug", targetId, m));
@@ -374,6 +379,18 @@ function createEngine(options) {
       status("注入 " + target.name, verify.found ? "ok" : "error");
       return finish(verify.found, "install", targetId, started, steps, runLog, verify.found ? undefined : "注入后回读未找到注入块", verify);
     } catch (e) {
+      // 回滚：已写成功的注入点恢复原样，新建的文件删掉，避免「一半装上一半没装」
+      if (written.length) {
+        for (const item of written.slice().reverse()) {
+          try {
+            if (item.backup) fs.copyFileSync(item.backup, item.file);
+            else if (item.createdFile) f.removeFile(item.file);
+          } catch {
+            /* 回滚失败不覆盖原始错误 */
+          }
+        }
+        push("回滚已写入的注入点", true, written.length + " 处已恢复");
+      }
       push("注入失败", false, String((e && e.message) || e));
       status("注入 " + target.name, "error");
       return finish(false, "install", targetId, started, steps, runLog, String((e && e.message) || e));
