@@ -2396,3 +2396,30 @@
     padding: 0 8px;
   }
 }
+
+/* ── MCP 预设库 ───────────────────────────────────────────── */
+.preset-box { border-bottom: 1px solid var(--line); padding: 10px 12px; }
+.preset-toggle {
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  background: none; border: 0; padding: 0; cursor: pointer;
+  color: var(--text); font: inherit; text-align: left;
+}
+.preset-toggle:hover { color: var(--accent); }
+.preset-count { margin-left: auto; color: var(--text-dim); font-size: 12px; }
+.preset-list { margin-top: 10px; display: flex; flex-direction: column; gap: 10px; }
+.preset-group { display: flex; flex-direction: column; gap: 6px; }
+.preset-cat { margin: 0; font-size: 11px; letter-spacing: 0.08em; color: var(--text-dim); text-transform: uppercase; }
+.preset-item {
+  display: flex; gap: 8px; align-items: flex-start;
+  padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px;
+  cursor: pointer;
+}
+.preset-item:hover { border-color: var(--line-strong); }
+.preset-item.is-dim { opacity: 0.45; cursor: default; }
+.preset-item input { margin-top: 2px; }
+.preset-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.preset-title { font-size: 13px; font-weight: 600; }
+.preset-desc { font-size: 12px; color: var(--text-dim); }
+.preset-cmd { font-size: 11px; color: var(--text-dim); word-break: break-all; }
+.preset-note { font-size: 11px; color: var(--warn, #d8a657); }
+.preset-actions { display: flex; align-items: center; gap: 10px; padding-top: 4px; }

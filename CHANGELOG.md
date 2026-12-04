@@ -1,5 +1,36 @@
 # 变更记录
 
+## 0.3.5 · 内置 MCP 预设库（2026-12-04）
+
+工具的 MCP 页之前只有「自己填命令」一条路：知道包名、知道参数、知道路径要换。加一份随包预设库，把常用 MCP 的标准写法固化进来。
+
+### 新增 `electron/engine/mcp-presets.cjs`
+
+7 条，按 4 类分组：
+
+| 分类 | 预设 | 命令 |
+|---|---|---|
+| 基础 | 文件系统 | `npx -y @modelcontextprotocol/server-filesystem <目录>` |
+| 基础 | 知识图谱记忆 | `npx -y @modelcontextprotocol/server-memory` |
+| 基础 | 分步推理 | `npx -y @modelcontextprotocol/server-sequential-thinking` |
+| 浏览器 | Playwright | `npx -y @playwright/mcp@latest` |
+| 检索 | Context7 文档 | `npx -y @upstash/context7-mcp` |
+| 逆向 | JS 运行时 Hook | `npx -y @jshookmcp/jshook` |
+| 逆向 | JADX Android 反编译 | `uvx jadx-mcp-server` |
+
+每条带 `desc`（做什么）、`note`（坑在哪）、`enabled`（默认是否启用）。filesystem 的 args 里放的是占位路径，`note` 明确要求用户替换——给太宽的路径等于把整台机器交给模型。
+
+### 接入
+
+- `mcp.cjs` 新增 `presets()` / `addPresets(ids)`：后者把预设填进清单，**不直接下发**（仍需用户选目标点「下发」），同名条目跳过不覆盖。
+- IPC：`mcp:presets`、`mcp:addPresets`；preload 白名单同步。
+- UI：MCP 页左栏加「从预设库添加」折叠区，按分类列出，勾选后「加入清单」。
+- demo 桥补了同一份清单，浏览器直开也能点。
+
+### 为什么不直接写进 mcp.json
+
+预设只是**候选**。工具的价值在于「按目标下发 + 合并保留用户原有条目」，预设越过这一步直接写配置，等于替用户做决定。
+
 ## 0.3.4 · 第三轮：写盘前校验与失败回滚（2026-12-04）
 
 这一轮把前端（App / store / api / preload）、`doctor`、`probe` 和 9 个安装脚本也过了一遍，并对照了几个同类项目。落地三处改动。

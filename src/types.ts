@@ -141,6 +141,24 @@ export interface McpTarget {
   exists: boolean;
 }
 
+/** 随包带的 MCP 预设（工具内置，用于一键填充清单）。 */
+export interface McpPreset {
+  id: string;
+  category: string;
+  name: string;
+  title: string;
+  desc: string;
+  command: string;
+  args: string[];
+  enabled: boolean;
+  note: string;
+}
+
+export interface McpPresetGroup {
+  category: string;
+  items: McpPreset[];
+}
+
 export interface AnchorView {
   from: string;
   to: string;
@@ -242,7 +260,7 @@ export interface Bootstrap {
   targets: TargetView[];
   library: LibraryInfo;
   patches: PatchView[];
-  mcp: { servers: McpServer[]; targets: McpTarget[] };
+  mcp: { servers: McpServer[]; targets: McpTarget[]; presetGroups?: McpPresetGroup[] };
   doctor: DoctorReport;
   watch: { enabled: boolean; watching: number; lastEvent?: { ts: number; text: string } };
 }
@@ -305,6 +323,8 @@ export interface HsBridge {
   mcpSave(server: McpServer): Promise<McpServer>;
   mcpRemove(id: string): Promise<{ ok: boolean }>;
   mcpApply(targetId: string): Promise<RunResult>;
+  mcpPresets(): Promise<McpPresetGroup[]>;
+  mcpAddPresets(ids: string[]): Promise<{ added: string[]; skipped: string[] }>;
 
   patches(): Promise<PatchView[]>;
   patchApply(id: string): Promise<RunResult>;

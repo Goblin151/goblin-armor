@@ -15,6 +15,7 @@ import type {
   DoctorReport,
   LogEntry,
   McpServer,
+  McpPresetGroup,
   McpTarget,
   PatchView,
   Prefs,
@@ -88,7 +89,7 @@ export interface Store {
   prompts: PromptMeta[];
   skills: SkillItem[];
   patches: PatchView[];
-  mcp: { servers: McpServer[]; targets: McpTarget[] };
+  mcp: { servers: McpServer[]; targets: McpTarget[]; presetGroups?: McpPresetGroup[] };
   doctor: DoctorReport | null;
   probes: ProbeRecord[];
   watch: WatchState;
@@ -119,6 +120,7 @@ export interface Store {
   skillDelete(id: string): Promise<boolean>;
   mcpSave(server: McpServer): Promise<McpServer | null>;
   mcpRemove(id: string): Promise<boolean>;
+  mcpAddPresets(ids: string[]): Promise<{ added: string[]; skipped: string[] } | null>;
   patchPreview(id: string): Promise<PatchView | null>;
   runDoctor(): Promise<void>;
   exportDoctor(): Promise<{ path: string; content: string } | null>;
@@ -151,7 +153,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [prompts, setPrompts] = useState<PromptMeta[]>([]);
   const [skills, setSkills] = useState<SkillItem[]>([]);
   const [patches, setPatches] = useState<PatchView[]>([]);
-  const [mcp, setMcp] = useState<{ servers: McpServer[]; targets: McpTarget[] }>({ servers: [], targets: [] });
+  const [mcp, setMcp] = useState<{ servers: McpServer[]; targets: McpTarget[]; presetGroups?: McpPresetGroup[] }>({ servers: [], targets: [] });
   const [doctor, setDoctor] = useState<DoctorReport | null>(null);
   const [probes, setProbes] = useState<ProbeRecord[]>([]);
   const [watch, setWatch] = useState<WatchState>({ enabled: false, watching: 0 });
@@ -516,6 +518,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [execute],
   );
 
+  const mcpAddPresets = useCallback(
+    async (ids: string[]) => {
+      const res = await execute("添加 MCP 预设", () => api.mcpAddPresets(ids), {
+        success: (r) =>
+          r && r.added.length ? `已加入 ${r.added.join("、")}（记得点「下发」）` : "没有新增条目",
+        refresh: true,
+      });
+      return res ?? null;
+    },
+    [execute],
+  );
+
   const patchPreview = useCallback(
     async (id: string): Promise<PatchView | null> => {
       const view = await execute("预览补丁", () => api.patchPreview(id), {
@@ -654,6 +668,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     skillDelete,
     mcpSave,
     mcpRemove,
+    mcpAddPresets,
     patchPreview,
     runDoctor,
     exportDoctor,

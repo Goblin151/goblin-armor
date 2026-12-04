@@ -8,6 +8,7 @@
 
 const path = require("node:path");
 const f = require("./fsafe.cjs");
+const presets = require("./mcp-presets.cjs");
 
 function createMcpStore({ userData, targets, backupRoot, keep = 5 }) {
   const file = path.join(userData, "mcp.json");
@@ -27,7 +28,44 @@ function createMcpStore({ userData, targets, backupRoot, keep = 5 }) {
       servers: readAll(),
       targets: targets.map((t) => ({ id: t.id, label: t.label, path: t.file, exists: f.exists(t.file) })),
       file,
+      presetGroups: presets.grouped(),
     };
+  }
+
+  /**
+   * 把预设填进清单（不改动目标客户端，仍需用户点「下发」）。
+   * 已存在同名条目的跳过，避免覆盖用户改过的参数。
+   */
+  function addPresets(ids) {
+    const want = Array.isArray(ids) ? ids : [ids];
+    const list = readAll();
+    const taken = new Set(list.map((s) => s.name));
+    const added = [];
+    const skipped = [];
+    for (const id of want) {
+      const preset = presets.byId(id);
+      if (!preset) {
+        skipped.push(String(id) + "（无此预设）");
+        continue;
+      }
+      if (taken.has(preset.name)) {
+        skipped.push(preset.name + "（清单里已有同名条目）");
+        continue;
+      }
+      list.push({
+        id: "mcp-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6),
+        name: preset.name,
+        command: preset.command,
+        args: [...preset.args],
+        env: {},
+        enabled: preset.enabled !== false,
+        preset: preset.id,
+      });
+      taken.add(preset.name);
+      added.push(preset.name);
+    }
+    if (added.length) writeAll(list);
+    return { added, skipped };
   }
 
   function save(input) {
@@ -98,7 +136,7 @@ function createMcpStore({ userData, targets, backupRoot, keep = 5 }) {
     return { target: targetId, path: target.file, count: enabled.length, kept: Object.keys(merged).length - Object.keys(mcpServers).length };
   }
 
-  return { list, save, remove, apply, file };
+  return { list, save, remove, apply, addPresets, presets: () => presets.grouped(), file };
 }
 
 module.exports = { createMcpStore };

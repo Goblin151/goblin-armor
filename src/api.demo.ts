@@ -11,7 +11,7 @@ import type {
   HsBridge, Bootstrap, TargetView, PromptMeta, PromptBody, SkillItem, SkillBody,
   McpServer, McpTarget, PatchView, DoctorReport, DoctorCheck, LogEntry, Prefs,
   RunResult, TargetId, AppInfo, InstallRequest, StatusEvent, InjectionPoint,
-  ProbeRecord,
+  ProbeRecord, McpPresetGroup,
 } from "./types";
 
 const now = () => Date.now();
@@ -216,7 +216,11 @@ function bootstrapData(): Bootstrap {
       skillsDir: "./resources/skills",
     },
     patches: PATCHES,
-    mcp: { servers: MCP, targets: MCP_TARGETS },
+    mcp: {
+      servers: MCP,
+      targets: MCP_TARGETS,
+      presetGroups: DEMO_PRESET_GROUPS,
+    },
     doctor: doctorReport(),
     watch: { enabled: true, watching: 9 },
   };
@@ -235,6 +239,16 @@ function runResult(action: RunResult["action"], targetId: TargetId, steps: strin
     verified: { found: ok, checked: ["~/.config"] },
   };
 }
+
+const DEMO_PRESET_GROUPS: McpPresetGroup[] = [
+  {
+    category: "基础",
+    items: [
+      { id: "filesystem", category: "基础", name: "filesystem", title: "文件系统", desc: "让客户端读写指定目录。", command: "npx", args: ["-y", "@modelcontextprotocol/server-filesystem", "C:\Users\<你>\Desktop"], enabled: false, note: "args 最后一项换成你的目录。" },
+      { id: "memory", category: "基础", name: "memory", title: "知识图谱记忆", desc: "跨会话保存实体与关系。", command: "npx", args: ["-y", "@modelcontextprotocol/server-memory"], enabled: false, note: "" },
+    ],
+  },
+];
 
 export const demoBridge: HsBridge = {
   async ping() { return { ok: true, version: APP.version }; },
@@ -313,6 +327,8 @@ export const demoBridge: HsBridge = {
   },
   async mcpRemove(id) { MCP = MCP.filter((m) => m.id !== id); return { ok: true }; },
   async mcpApply(targetId) { return runResult("apply", "claude" as TargetId, ["备份原配置", "合并 mcpServers", "写入 " + targetId]); },
+  async mcpPresets() { return DEMO_PRESET_GROUPS; },
+  async mcpAddPresets(ids) { return { added: ids.slice(), skipped: [] }; },
 
   async patches() { return PATCHES; },
   async patchApply(id) {

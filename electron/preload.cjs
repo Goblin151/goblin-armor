@@ -53,6 +53,8 @@ contextBridge.exposeInMainWorld("hs", {
   mcpSave: (server) => ipcRenderer.invoke("mcp:save", server),
   mcpRemove: (id) => ipcRenderer.invoke("mcp:remove", id),
   mcpApply: (targetId) => ipcRenderer.invoke("mcp:apply", targetId),
+  mcpPresets: () => ipcRenderer.invoke("mcp:presets"),
+  mcpAddPresets: (ids) => ipcRenderer.invoke("mcp:addPresets", ids),
 
   patches: () => ipcRenderer.invoke("patches:list"),
   patchApply: (id) => ipcRenderer.invoke("patches:apply", id),

@@ -187,6 +187,12 @@ function registerIpc() {
   ipcMain.handle("mcp:save", (_e, server) => engine.mcp.save(server));
   ipcMain.handle("mcp:remove", (_e, id) => engine.mcp.remove(id));
   ipcMain.handle("mcp:apply", (_e, id) => engine.mcp.apply(id));
+  ipcMain.handle("mcp:presets", () => engine.mcp.presets());
+  ipcMain.handle("mcp:addPresets", (_e, ids) => {
+    const res = engine.mcp.addPresets(ids);
+    send("engine:bootstrap", engine.bootstrap());
+    return res;
+  });
 
   ipcMain.handle("patches:list", () => engine.patches.list());
   ipcMain.handle("patches:apply", (_e, id) => engine.patches.apply(id));

@@ -48,11 +48,13 @@ function parseEnv(text: string): Record<string, string> {
 
 export default function Mcp() {
   const store = useStore();
-  const { mcp, busy, mcpSave, mcpRemove, run, actions } = store;
+  const { mcp, busy, mcpSave, mcpRemove, mcpAddPresets, run, actions } = store;
   const [selectedId, setSelectedId] = useState("");
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState<McpForm>(EMPTY_FORM);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [presetOpen, setPresetOpen] = useState(false);
+  const [picked, setPicked] = useState<string[]>([]);
 
   const servers = mcp.servers;
   const selected = servers.find((server) => server.id === selectedId) ?? null;
@@ -137,6 +139,63 @@ export default function Mcp() {
             </Button>
           }
         >
+          {mcp.presetGroups?.length ? (
+            <div className="preset-box">
+              <button
+                type="button"
+                className="preset-toggle"
+                onClick={() => setPresetOpen((v) => !v)}
+                aria-expanded={presetOpen}
+              >
+                {presetOpen ? "收起预设库" : "从预设库添加"}
+                <span className="preset-count">{mcp.presetGroups.reduce((n, g) => n + g.items.length, 0)} 条</span>
+              </button>
+              {presetOpen ? (
+                <div className="preset-list">
+                  {mcp.presetGroups.map((group) => (
+                    <div key={group.category} className="preset-group">
+                      <p className="preset-cat">{group.category}</p>
+                      {group.items.map((item) => {
+                        const on = picked.includes(item.id);
+                        const exists = servers.some((s) => s.name === item.name);
+                        return (
+                          <label key={item.id} className={cx("preset-item", exists && "is-dim")}>
+                            <input
+                              type="checkbox"
+                              checked={on}
+                              disabled={exists || busy === "添加 MCP 预设"}
+                              onChange={() =>
+                                setPicked((prev) => (on ? prev.filter((x) => x !== item.id) : [...prev, item.id]))
+                              }
+                            />
+                            <span className="preset-body">
+                              <span className="preset-title">{item.title}{exists ? "（已在清单）" : ""}</span>
+                              <span className="preset-desc">{item.desc}</span>
+                              <span className="preset-cmd mono">{item.command} {item.args.join(" ")}</span>
+                              {item.note ? <span className="preset-note">{item.note}</span> : null}
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  ))}
+                  <div className="preset-actions">
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      disabled={!picked.length || busy === "添加 MCP 预设"}
+                      loading={busy === "添加 MCP 预设"}
+                      onClick={() => void mcpAddPresets(picked).then(() => setPicked([]))}
+                    >
+                      加入清单（{picked.length}）
+                    </Button>
+                    <span className="hint-text">加入后仍需在右侧选目标点「下发」。</span>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
           <div className="prompt-list">
             {servers.length === 0 ? (
               <p className="hint-text prompt-list-empty">还没有 MCP 服务器。</p>
