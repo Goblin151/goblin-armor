@@ -31,7 +31,7 @@ const { createWatcher } = require("./watch.cjs");
 const probe = require("./probe.cjs");
 const { createRunner } = require("./runner.cjs");
 
-const VERSION = "0.3.9";
+const VERSION = "0.4.0";
 const CODENAME = "Goblin Armor · Unified Kernel";
 
 const DEFAULT_PREFS = {
