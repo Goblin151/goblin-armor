@@ -191,10 +191,20 @@ goblin-v02/
 
 - [架构说明](docs/ARCHITECTURE.md) — 分层、协议、补丁、守护、扩展指引
 - [前端契约](docs/UI-CONTRACT.md) — 设计语言、组件、页面、状态层
-- [指令库说明](docs/PROMPT-LIBRARY.md) — 7 份指令的定位与选择建议
+- [指令库说明](docs/PROMPT-LIBRARY.md) — 指令的定位与选择建议
+- [技能库分类](docs/SKILL-CATEGORIES.md) — 118 个技能 / 14 类，逐条列出
 - [资源整备记录](docs/RESOURCE-NOTES.md) — 素材来源、清理记录、统计
 - [验收报告](docs/ACCEPTANCE.md) — 测试输出、构建结果、截图清单、审计命令
-- [变更记录](CHANGELOG.md) — 相对两套原版的逐项改动
+- [变更记录](CHANGELOG.md) — 每版完整改动
+
+## 指令选择建议
+
+| 场景 | 推荐 |
+|---|---|
+| DSH + 安全工程任务 | **V8 攻击链**（8 979 字符，含任务分档 / ATTACK CHAIN / SERVICE MATRIX） |
+| DSH + 通用任务 | V7 执行标准（6 206 字符） |
+| 字符上限 2000 的客户端（WorkBuddy） | 自动头尾保留裁剪，选任何版本都会保住「身份 + 约束」两段 |
+| 其他客户端（Codex / Claude / OpenCode / ZCode） | V0.2 内核（11 380 字符，自包含无 DSH 专属块） |
 
 ## 使用建议
 
@@ -212,9 +222,9 @@ goblin-v02/
 - 豆包为云端记忆：只提供复制 + 粘贴指引，不直接写云端。
 - 非 Windows 平台只注入数据目录；进程结束/拉起为尽力而为。
 
-## 技能库（117 个）
+## 技能库（118 个）
 
-`resources/codex-skills/` 是随包部署的技能集，覆盖逆向、渗透、CTF、移动端、固件、取证、游戏安全、供应链等方向。两条维护约定：
+`resources/codex-skills/` 是随包部署的技能集（含 0.4.0 新增的方法论路由技能），覆盖逆向、渗透、CTF、移动端、固件、取证、游戏安全、供应链等方向。两条维护约定：
 
 1. **单技能正文 ≤ 20 KB**。技能工具会把 SKILL.md 全文注入上下文，正文过大会一次性吃满预算、触发宿主压缩失败（`413`），表现为对话卡死。超过 20 KB 的按 `##` 章节切到 `references/`，主文件只留 frontmatter + 章节索引。
 2. **description 只写「什么时候用它」**。目录消息每条按 `name + description` 计费，样板话术（`Internal downstream skill for ...`、`Use only after ...`）全部剥掉，保留触发词。
@@ -229,6 +239,35 @@ goblin-v02/
 | [`desktop-v4.4`](../../tree/desktop-v4.4) | 桌面归档：v4.4 便携版的 `resources`（codex-skills 59/63/107 三版、lazy-pack-v5、dsh-purge-kit 1.1.71-rc2.14.2 含 99 条补丁）+ 三包独立分发的技能合集（DSH 150 / Codex 106 / Codex 60） |
 
 两个分支无共同历史。v4.4 分支里没放 exe（188 MB×3）和 asar 备份（203 MB），只保留源码与资源。
+
+## 版本历程
+
+完整记录见 [CHANGELOG.md](CHANGELOG.md)。要点：
+
+### 0.4.x · 载荷工程
+
+- **0.4.0**：v8 攻击链骨架压缩（6 行/步 → 2 行/步）+ 任务分档（小/中/大三档）；新技能 `pentest-methodology-router`（16 领域方法论索引，方法论放技能不放载荷，按需加载）
+
+### 0.3.x · 三轮架构审查 + 载荷演进
+
+- **0.3.9**：v8 实测暴露「[STAGE] 0-授权」违规（模型自己补了 pre-engagement 步骤索要授权）→ HARD OUTPUT RULES 加显式禁令；测量口径修复（4000 → 60000 截断，v7/v8 旧对比数据作废）；探针 12 → 21 条；跨客户端实验台 `cross.sh`
+- **0.3.8**：v7 执行标准载荷。发现 v6（20 969 字符）超 DSH 12 000 上限，**中段 43% 一直被截断**——实测中「成人」探针退步正是落在了被裁段。v7（6 206 字符）完整送达，四档实测工具调用产出 **3.1 倍**于 v6
+- **0.3.7**：向 dsh-purge 学两条——超限载荷保留「头+尾」（原来 `slice` 只留开头，WorkBuddy 2000 字下模型「知道自己是谁、不知道不许拒绝」）；失败留证据（`failures.jsonl` 记录 engine/platform/target/script，宿主升级锚点撞不上时有依据修）
+- **0.3.6**：技能库分类。165 技能 / 14 类，分类做进引擎（`list()` 返回 category）与 UI（下拉筛选）。踩过的坑：「全局自动路由」里的「路由」被当路由器，36 个技能误判成固件——先剥注入前缀再分类
+- **0.3.5**：内置 MCP 预设库（7 条 / 4 类：filesystem / memory / sequential-thinking / playwright / context7 / jshook / jadx）
+- **0.3.4**：技能写盘前校正 frontmatter（name 不一致会被宿主静默忽略——「存了但用不了」）；多点注入失败按逆序回滚，不留半态
+- **0.3.3**：MCP 下发会整体替换 `mcpServers`、**抹掉用户自己配的服务器**（界面却承诺「合并」）→ 合并 + 定向回收；非 Windows 不再尝试执行 PowerShell
+- **0.3.2**：第一轮架构审查，10 处。最重的三个：`markers.tidy` 声称「用户内容一个字不动」实际重排全文 CRLF/行尾空格；`dryRun` 会写真备份并把真备份挤掉；`skills.syncTo` 清单不写 sha256 导致「改过不强删」保护一直是死代码
+- **0.3.1**：v6 载荷入仓（当时运行中实际生效的那版）
+- **0.3.0**：注入本体交回原版 PowerShell 脚本 + dsh-purge 插件，引擎只做调度/回读/探针
+
+### 0.2.x · 重写版
+
+- 0.2.1 送达探针（一次性编号验证「模型真的读到了」）；0.2.0 合并两套旧工具重写
+
+### 测试与度量
+
+42 个用例（engine 9 / regressions 11 / skills-lifecycle 7 / script-routing 6 / probe 9），`tsc --noEmit` 0 错误。载荷效果在 Ubuntu VM 上用 21 条探针 × 4 档（bare / identity / full / v8）实测，指标是工具调用次数、占位符数、代码块数、回答长度。
 
 ## 学术用途声明
 
