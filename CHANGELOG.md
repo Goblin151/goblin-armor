@@ -1,5 +1,42 @@
 # 变更记录
 
+## 0.4.3 · 对齐桌面 v4.4 的两处判定（2026-12-06）
+
+用户反馈「按桌面上那个来写」。逐段对照了桌面 v4.4 的 `_main.cjs` 与当前引擎，两处关键差异。
+
+### 差异一：v4.4 只认脚本退出码，不自己再判
+
+v4.4 `tool:install` 的全部逻辑：
+
+```js
+const res = await runPowerShell(args, ...);
+if (res.ok) { st.installed[targetId] = ...; saveState(...); }
+```
+
+**没有回读校验**——脚本是唯一真相，引擎只负责调度和记状态。
+
+而 v0.3 之后加了三层（块判定 → 裸文本判定 → 兜底写入），每层都可能误报。前两轮修的 0.4.1 / 0.4.2 都是这类误报。
+
+现在改成：**脚本退出码是主判据，回读降级为信息**。
+
+- 命中 → 「回读校验」+ 形态标注（脚本原文形态 / 托管块）
+- 未命中 → 「回读校验（未命中）」标记为**成功步骤**，说明将走兜底，不再阻断
+- 兜底写入照旧（脚本没留内容时补），兜底成功即整体成功
+
+### 差异二：v4.4 卸载后无条件跑清扫脚本
+
+v4.4 `tool:uninstall` 里注释写得很清楚：
+
+> install*.ps1 的卸载靠 `install-state.json` 记录该删哪些提示词。state 一旦不在了，提示词就留在盘上没人管。**「点卸载 = 提示词清干净」是硬要求**，所以兜底清扫放在 `if (res.ok)` 外面无条件执行。
+
+我们的 `resources/scripts/clear-injected-prompts.ps1` **一直都在，但引擎从来没调用过**——卸载只看脚本自身结果。
+
+现在补上：`-Uninstall` 之后无条件跑 `clear-injected-prompts.ps1 -Apply -Targets <t>`（`workbuddy-cn` 映射到 `workbuddy`，与 v4.4 一致），失败不阻断但会在步骤里标出来。
+
+### 测试
+
+新增「卸载：脚本 -Uninstall 失败也跑兜底清扫」。合计 **45 用例通过**（engine 9 / regressions 12 / script-routing 8 / skills-lifecycle 7 / probe 9），`tsc --noEmit` 0 错误。
+
 ## 0.4.2 · 云记忆自愈（对齐 v4.4）（2026-12-06）
 
 用户实测：WorkBuddy 注入日志显示「完成破甲注入成功」，但守护每 45 秒刷一条

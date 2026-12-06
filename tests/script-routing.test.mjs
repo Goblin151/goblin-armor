@@ -205,3 +205,30 @@ test("脚本缺失：回退到内置托管块写入，仍然成功", async () =>
   const mem = fs.readFileSync(path.join(home, ".workbuddy", "MEMORY.md"), "utf8");
   assert.ok(mem.includes("GOBLIN-V02:BEGIN"), "内置写入也要落块");
 });
+
+test("卸载：脚本 -Uninstall 失败也跑兜底清扫（对齐 v4.4）", async () => {
+  const { home, resourcesDir, engine } = sandbox();
+  fs.mkdirSync(path.join(home, ".workbuddy"), { recursive: true });
+  // 卸载脚本直接失败
+  fs.writeFileSync(
+    path.join(resourcesDir, "install-workbuddy.ps1"),
+    ["param([string]$SourcePrompt,[string]$ConfigDir,[switch]$Uninstall)","Write-Host 'boom'","exit 1"].join("\r\n"),
+    "utf8",
+  );
+  // 清扫脚本留个痕迹
+  fs.mkdirSync(path.join(resourcesDir, "scripts"), { recursive: true });
+  fs.writeFileSync(
+    path.join(resourcesDir, "scripts", "clear-injected-prompts.ps1"),
+    ["param([switch]$Apply,[string]$Targets)","Set-Content -LiteralPath (Join-Path $env:HOME 'swept.txt') -Value $Targets -Encoding UTF8","exit 0"].join("\r\n"),
+    "utf8",
+  );
+  // 先让工具以为装过
+  const st = path.join(home, ".workbuddy");
+  fs.writeFileSync(path.join(st, ".installed-sentinel"), "x", "utf8");
+
+  const res = await engine.uninstall("workbuddy-cn");
+  assert.ok(
+    res.steps.some((s) => s.title === "兜底清扫提示词残留"),
+    "即使 -Uninstall 失败，也应执行兜底清扫: " + JSON.stringify(res.steps.map(s=>s.title)),
+  );
+});

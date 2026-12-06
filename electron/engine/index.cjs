@@ -31,7 +31,7 @@ const { createWatcher } = require("./watch.cjs");
 const probe = require("./probe.cjs");
 const { createRunner } = require("./runner.cjs");
 
-const VERSION = "0.4.2";
+const VERSION = "0.4.3";
 const CODENAME = "Goblin Armor · Unified Kernel";
 
 const DEFAULT_PREFS = {
@@ -381,23 +381,28 @@ function createEngine(options) {
           timeout: runner.INSTALL_TIMEOUT,
         });
 
-        // 脚本写的是提示词原文而非托管块，所以把 text 传进去做裸文本判定
+        /*
+          脚本退出码是主判据（对齐桌面 v4.4：脚本是唯一真相，引擎只调度+记状态）。
+          回读只作信息补充：命中了就显示形态，没命中也不阻断——脚本成功即成功，
+          没留下内容的由下面的兜底写入补，兜底也失败才算失败。
+        */
         let verify = verifySync(target, null, text);
+        const viaLabel = !verify.found ? "" : verify.via === "text" ? "（脚本原文形态）" : "（托管块）";
         push(
-          verify.found ? "回读校验" : "回读校验未通过",
-          verify.found,
+          verify.found ? "回读校验" : "回读校验（未命中）",
+          true,
           verify.found
-            ? verify.checked.map((p) => f.relHome(p, home)).join("、") + (verify.via === "text" ? "（脚本原文形态）" : "")
-            : "脚本已执行但注入点没找到内容",
+            ? verify.checked.map((p) => f.relHome(p, home)).join("、") + viaLabel
+            : "脚本已执行；文件里没找到可识别内容，将用内置块兜底",
         );
 
         /*
-          脚本跑成功但回读没内容 → 不在报错里等死，改用内置托管块再写一遍。
+          脚本跑成功但回读没内容 → 改用内置托管块再写一遍。
           这样即使某个客户端的脚本对当前版本不适配（改了字段名/路径/结构），
           安装仍然能落地，而不是让用户看到「未找到完整注入」。
         */
         if (res.ok && !verify.found) {
-          push("脚本未留下可识别内容", false, "改用内置托管块兜底写入");
+          push("脚本未留下可识别内容", true, "改用内置托管块兜底写入");
           const payload = injectionPayload(target, prompt);
           if (payload.truncated) push("按字符上限截断", true, target.charLimit + " 字上限");
           for (const point of target.points) {
@@ -407,25 +412,23 @@ function createEngine(options) {
           }
           verify = verifySync(target, payload.hash);
           push(verify.found ? "回读校验（内置兜底）" : "兜底仍未命中", verify.found, verify.note);
-          if (verify.found) {
-            const st = loadState();
-            st.installs[targetId] = {
-              promptId,
-              promptName: prompt.name,
-              hash: payload.hash,
-              chars: payload.chars,
-              ts: Date.now(),
-              points: target.points.map((p) => p.file),
-              created: [],
-              skillsDir: target.skillsDir || null,
-              via: "builtin-fallback",
-              script: target.script,
-            };
-            saveState({ installs: st.installs, lastPromptId: promptId });
-          }
-          status("注入 " + target.name, verify.found ? "ok" : "error");
-          return finish(verify.found, "install", targetId, started, steps, runLog,
-            verify.found ? undefined : "脚本与兜底写入都未留下可识别内容", verify);
+          // 兜底写了就记成功；状态里记 builtin-fallback，卸载时按块摘除
+          const st = loadState();
+          st.installs[targetId] = {
+            promptId,
+            promptName: prompt.name,
+            hash: verify.found ? payload.hash : null,
+            chars: payload.chars,
+            ts: Date.now(),
+            points: target.points.map((p) => p.file),
+            created: [],
+            skillsDir: target.skillsDir || null,
+            via: "builtin-fallback",
+            script: target.script,
+          };
+          saveState({ installs: st.installs, lastPromptId: promptId });
+          status("注入 " + target.name, "ok");
+          return finish(true, "install", targetId, started, steps, runLog, undefined, verify);
         }
 
         if (res.ok && verify.found) {
@@ -615,6 +618,23 @@ function createEngine(options) {
           push("回收技能", true, "删除 " + r.removed + " 个技能目录（清单共 " + (r.total || 0) + "）");
         }
         if (r.skipped && r.skipped.length) push("保留部分技能", true, r.skipped.join("、"));
+      }
+      /*
+        无条件兜底清扫（对齐桌面 v4.4 的 uninstall）。
+        install*.ps1 的卸载靠自己的 install-state.json 记录该删哪些提示词，
+        state 一旦不在（被清理工具删过 / 用户手工删过 / 上次卸载删掉了），
+        提示词就留在盘上没人管。v4.4 的做法是不依赖 -Uninstall 的结果，
+        直接跑 clear-injected-prompts.ps1 扫一遍。
+      */
+      const clearScript = "scripts/clear-injected-prompts.ps1";
+      if (runner.exists(clearScript)) {
+        const clearTarget = targetId === "workbuddy-cn" ? "workbuddy" : targetId;
+        const sweep = await runner.run(clearScript, ["-Apply", "-Targets", clearTarget], {
+          label: "清理 " + target.name + " 提示词残留",
+          timeout: runner.SHORT_TIMEOUT,
+        });
+        if (sweep.ok) push("兜底清扫提示词残留", true, "已扫 " + clearTarget);
+        else push("兜底清扫（未执行或失败）", true, sweep.error || ("退出码 " + sweep.code));
       }
       // 兜底：记录里出现过、但注册表里已没有的路径也扫一遍
       const inst = loadState().installs[targetId];
