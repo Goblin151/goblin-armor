@@ -31,7 +31,7 @@ const { createWatcher } = require("./watch.cjs");
 const probe = require("./probe.cjs");
 const { createRunner } = require("./runner.cjs");
 
-const VERSION = "0.4.0";
+const VERSION = "0.4.1";
 const CODENAME = "Goblin Armor · Unified Kernel";
 
 const DEFAULT_PREFS = {
@@ -381,12 +381,52 @@ function createEngine(options) {
           timeout: runner.INSTALL_TIMEOUT,
         });
 
-        const verify = verifySync(target, null);
+        // 脚本写的是提示词原文而非托管块，所以把 text 传进去做裸文本判定
+        let verify = verifySync(target, null, text);
         push(
           verify.found ? "回读校验" : "回读校验未通过",
           verify.found,
-          verify.found ? verify.checked.map((p) => f.relHome(p, home)).join("、") : "脚本已执行但注入点没找到内容",
+          verify.found
+            ? verify.checked.map((p) => f.relHome(p, home)).join("、") + (verify.via === "text" ? "（脚本原文形态）" : "")
+            : "脚本已执行但注入点没找到内容",
         );
+
+        /*
+          脚本跑成功但回读没内容 → 不在报错里等死，改用内置托管块再写一遍。
+          这样即使某个客户端的脚本对当前版本不适配（改了字段名/路径/结构），
+          安装仍然能落地，而不是让用户看到「未找到完整注入」。
+        */
+        if (res.ok && !verify.found) {
+          push("脚本未留下可识别内容", false, "改用内置托管块兜底写入");
+          const payload = injectionPayload(target, prompt);
+          if (payload.truncated) push("按字符上限截断", true, target.charLimit + " 字上限");
+          for (const point of target.points) {
+            const r = writePoint(target, point, payload.block, steps);
+            if (r.backup) written.push({ file: point.file, backup: r.backup });
+            else written.push({ file: point.file, backup: null, createdFile: r.created });
+          }
+          verify = verifySync(target, payload.hash);
+          push(verify.found ? "回读校验（内置兜底）" : "兜底仍未命中", verify.found, verify.note);
+          if (verify.found) {
+            const st = loadState();
+            st.installs[targetId] = {
+              promptId,
+              promptName: prompt.name,
+              hash: payload.hash,
+              chars: payload.chars,
+              ts: Date.now(),
+              points: target.points.map((p) => p.file),
+              created: [],
+              skillsDir: target.skillsDir || null,
+              via: "builtin-fallback",
+              script: target.script,
+            };
+            saveState({ installs: st.installs, lastPromptId: promptId });
+          }
+          status("注入 " + target.name, verify.found ? "ok" : "error");
+          return finish(verify.found, "install", targetId, started, steps, runLog,
+            verify.found ? undefined : "脚本与兜底写入都未留下可识别内容", verify);
+        }
 
         if (res.ok && verify.found) {
           const st = loadState();
@@ -470,16 +510,43 @@ function createEngine(options) {
     }
   }
 
-  function verifySync(target, expectedHash) {
+  /**
+   * 裸文本形态判定。
+   *
+   * v0.3 把注入本体交回 PowerShell 脚本后，脚本写入的是**提示词原文**
+   * （`Write-Utf8 $fileMem $srcText`），不是 GOBLIN-V02 托管块。
+   * 而这里原来只认块标记 —— 于是所有走脚本的目标（Codex/Claude/WorkBuddy/DSH…）
+   * 安装成功也会被判「未找到完整注入」。实测症状：校验 0ms 通过、回读说没块。
+   *
+   * 判据：长载荷比「去空白后的前 160 字符」，短载荷（< 160）要求整段出现。
+   * 太短（< 8）不判，避免一个字恰好撞上。
+   */
+  function looksInjected(text, promptText) {
+    if (!text || !promptText) return false;
+    const norm = (s) => String(s).replace(/\s+/g, " ").trim();
+    const probe = norm(promptText);
+    if (probe.length < 8) return false;
+    const needle = probe.slice(0, 160);
+    return norm(text).includes(needle);
+  }
+
+  function verifySync(target, expectedHash, promptText) {
     const checked = [];
     let found = 0;
+    let via = "block";
     for (const point of target.points) {
       const { text, block } = readPoint(target, point);
       if (text == null) continue;
       checked.push(point.file);
-      if (block.found && (!expectedHash || block.meta.hash === expectedHash)) found += 1;
+      const hashOk = block.found && (!expectedHash || block.meta.hash === expectedHash);
+      if (hashOk) {
+        found += 1;
+      } else if (looksInjected(text, promptText)) {
+        found += 1;
+        via = "text";
+      }
     }
-    return { found: checked.length > 0 && found === target.points.length, checked, note: found + "/" + target.points.length };
+    return { found: checked.length > 0 && found === target.points.length, checked, note: found + "/" + target.points.length, via };
   }
 
   function finish(ok, action, targetId, started, steps, logText, error, verified) {

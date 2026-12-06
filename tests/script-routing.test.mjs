@@ -104,14 +104,49 @@ test("脚本注入：引擎调脚本，回读通过", async () => {
   assert.ok(res.steps.some((s) => s.title === "回读校验" && s.ok), "回读应通过");
 });
 
-test("脚本注入：脚本说成功但没写内容 → 引擎判失败", async () => {
-  const { resourcesDir, engine } = sandbox();
+test("脚本注入：脚本说成功但没写内容 → 引擎用内置块兜底，仍然落地", async () => {
+  const { home, resourcesDir, engine } = sandbox();
   writeScript(resourcesDir, "lie");
 
   const res = await engine.install({ targetId: "workbuddy-cn", promptId: "p1" });
 
-  assert.equal(res.ok, false, "回读没找到内容就不能算成功");
-  assert.match(String(res.error || ""), /回读|没找到/, "错误信息应指向回读");
+  /*
+    v0.4.1 起的行为变更：脚本跑成功但没留下内容时不再直接判失败，
+    改用内置托管块再写一遍。原因是 9 个 ps1 写的都是提示词原文而非
+    GOBLIN-V02 块，严格判定会让所有脚本路径的目标误报失败。
+  */
+  assert.equal(res.ok, true, "兜底写入应让安装落地");
+  assert.ok(
+    res.steps.some((s) => s.title === "脚本未留下可识别内容"),
+    "应留下「脚本未留下可识别内容」这一步",
+  );
+  const mem = fs.readFileSync(path.join(home, ".workbuddy", "MEMORY.md"), "utf8");
+  assert.ok(mem.includes("GOBLIN-V02:BEGIN"), "兜底应写入托管块");
+});
+
+test("脚本注入：脚本写的是提示词原文（真实 ps1 的行为）→ 回读认作已注入，不触发兜底", async () => {
+  const { home, resourcesDir, engine } = sandbox();
+  // 真实场景下客户端目录已存在（客户端登录过一次）；Copy-Item 目标目录不存在会静默失败
+  fs.mkdirSync(path.join(home, ".workbuddy"), { recursive: true });
+  const lines = [
+    "param([string]$SourcePrompt, [string]$ConfigDir, [string]$Mode = 'inject', [switch]$Uninstall, [switch]$RestoreMemory)",
+    "$dest = Join-Path $ConfigDir 'MEMORY.md'",
+    "Copy-Item -LiteralPath $SourcePrompt -Destination $dest -Force",
+    "exit 0",
+  ];
+  fs.writeFileSync(path.join(resourcesDir, "install-workbuddy.ps1"), lines.join("\r\n"), "utf8");
+
+  const res = await engine.install({ targetId: "workbuddy-cn", promptId: "p1" });
+
+  assert.equal(res.ok, true, "原样写入也应判成功: " + JSON.stringify(res.steps));
+  const passed = res.steps.find((s) => s.title === "回读校验");
+  assert.ok(passed, "应有「回读校验」通过步骤");
+  assert.ok(
+    !res.steps.some((s) => s.title === "脚本未留下可识别内容"),
+    "原样写入属正常形态，不该触发兜底",
+  );
+  const mem = fs.readFileSync(path.join(home, ".workbuddy", "MEMORY.md"), "utf8");
+  assert.ok(!mem.includes("GOBLIN-V02:BEGIN"), "脚本形态不含块，符合真实脚本行为");
 });
 
 test("脚本注入：参数按 scriptArgsRaw 展开（-ConfigDir 指向 profile 目录、-SourcePrompt 指向载荷）", async () => {
