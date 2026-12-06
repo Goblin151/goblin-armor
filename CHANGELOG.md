@@ -1,5 +1,32 @@
 # 变更记录
 
+## 0.4.2 · 云记忆自愈（对齐 v4.4）（2026-12-06）
+
+用户实测：WorkBuddy 注入日志显示「完成破甲注入成功」，但守护每 45 秒刷一条
+`WARN 云端记忆档案未包含注入内容（2 个文件），建议重新安装`。装好了还一直报警，等于装失败。
+
+### 根因：又是「只认块」
+
+`watch.checkCloud()` 用 `markers.BEGIN.test(text)` 判断档案有没有注入内容。但 WorkBuddy 的云记忆档案是固定结构（`## Memory Block` 段 + `RAW_JSON`），**脚本写的是纯文本，永远不会出现 GOBLIN-V02 块**。所以装了也一直 WARN——和 0.4.1 修的 MEMORY.md 是同一个 bug 的两个落点。
+
+### 修法：直接自愈，别只报警
+
+对照桌面 v4.4 的 `WorkBuddyGuard`（`_main.cjs:666-772`），它做的是**静默补写**：
+
+1. 读 `<ConfigDir>/.goblin-state.json`，拿 `memoryFile`（脚本写的载荷原文）与 `archives` 列表
+2. 逐档案提取 `## Memory Block` 段，与原文比对
+3. 不一致 → 整档重写（含 `RAW_JSON` 的 `memoryBlock` 字段、`version`）
+4. 写前 `chmod 666`，写完 `chmod 444`（客户端会把档案置只读）
+
+现在 `checkCloud` 照这个来：补写成功报 `info`（「已自动补注入 N 个档案」），只有**写不进去**才报 `warn`。噪音从每 45 秒一条变成只在真失败时一条。
+
+### 顺带
+
+- `engine.watch.tick()` 暴露出来（测试与「立即检查」按钮用）
+- 测试：新增「档案被回写成空 → 自动补写」，锁住 Memory Block 段与 RAW_JSON 双字段
+
+合计 **44 用例通过**（engine 9 / regressions 12 / script-routing 7 / skills-lifecycle 7 / probe 9），`tsc --noEmit` 0 错误。
+
 ## 0.4.1 · 修复「脚本注入成功却报未找到注入块」（2026-12-06）
 
 用户实测反馈：装 WorkBuddy 后界面显示「未通过 · MEMORY.md 记忆 · 未发现注入块 · 回读校验 0ms」，但客户端其实已经拿到内容。

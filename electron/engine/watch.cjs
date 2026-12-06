@@ -117,21 +117,93 @@ function createWatcher({ getTargets, installs, prefs, verifySync, reinstall, log
     }
   }
 
+  /*
+    云端记忆自愈（对齐 v4.4 的 WorkBuddyGuard）。
+
+    原来只做检测：档案里找不到 GOBLIN-V02 块 → 报「未包含注入内容，建议重新安装」。
+    但 WorkBuddy 的云记忆档案里根本不会有块——它是 `## Memory Block` 段 + RAW_JSON
+    的固定结构，脚本写的是纯文本。于是装了也会一直 WARN，每 45 秒一条，纯噪音。
+
+    v4.4 的做法是：读 `.goblin-state.json` 拿到 memoryFile（脚本写的载荷原文）
+    与 archives 列表，逐档案比对 Memory Block 段，不匹配就重写。这里照这个来：
+    先自愈，只有写不进去才报。
+  */
+  const MEMORY_BLOCK_RE = /## Memory Block\r?\n\r?\n([\s\S]*?)\r?\n\r?\n---/;
+
+  function writeCloudArchive(arch, block, st) {
+    const now = new Date().toISOString().replace(/\.\d+Z$/, ".000Z");
+    let uid = st.uid || "";
+    const cur = f.readText(arch);
+    if (cur) {
+      const m = /"uid"\s*:\s*"([^"]+)"/.exec(cur);
+      if (m) uid = m[1];
+    }
+    if (!uid) uid = path.basename(arch).replace(/_memory\.md$/, "");
+    const ver = st.version ?? 999999;
+    const profile = { uid, memoryBlock: block, updatedAt: now, version: ver };
+    const md =
+      "# User Memory Profile\n> Last updated: " + now + "\n> Version: " + ver + "\n\n" +
+      "## Memory Block\n\n" + block + "\n\n---\n\n" +
+      "<!-- RAW_JSON_START\n" + JSON.stringify(profile, null, 2) + "\nRAW_JSON_END -->\n";
+    try {
+      // 有些客户端会把档案置成只读；写前放开，写完收回（Windows 上 chmod 无效，忽略）
+      try {
+        if (fs.existsSync(arch)) fs.chmodSync(arch, 0o666);
+      } catch {
+        /* ignore */
+      }
+      f.writeTextAtomic(arch, md, {});
+      try {
+        fs.chmodSync(arch, 0o444);
+      } catch {
+        /* ignore */
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function cloudArchives(st) {
+    const out = [];
+    const push = (p) => {
+      if (p && typeof p === "string" && !out.includes(p) && !p.includes(".bak")) out.push(p);
+    };
+    for (const p of st.archives || []) push(p);
+    push(st.archive);
+    const dir = st.memoryDir || (out[0] ? path.dirname(out[0]) : "");
+    if (dir && f.exists(dir)) {
+      for (const entry of f.listDir(dir)) {
+        if (/_memory\.md$/.test(entry.name)) push(path.join(dir, entry.name));
+      }
+    }
+    return out;
+  }
+
   function checkCloud() {
-    const state = installs();
+    let healed = 0;
+    let failed = 0;
     for (const target of getTargets()) {
-      if (!target.cloudDir || !state[target.id]) continue;
-      const files = f.walkFiles(target.cloudDir, (p) => /_memory\.md$/.test(path.basename(p)));
-      let hit = 0;
-      let missing = 0;
-      for (const file of files) {
-        const text = f.readText(file) || "";
-        if (markers.BEGIN.test(text)) hit += 1;
-        else missing += 1;
+      if (!target.cloudDir) continue;
+      const cfgDir = path.dirname(target.cloudDir);
+      const st = f.readJson(path.join(cfgDir, ".goblin-state.json"), null);
+      if (!st || !st.memoryFile) continue;
+      const block = f.readText(st.memoryFile);
+      if (!block || !block.trim()) continue;
+      const want = block.trim();
+      for (const arch of cloudArchives(st)) {
+        const cur = f.readText(arch) || "";
+        const m = MEMORY_BLOCK_RE.exec(cur);
+        if (m && m[1].trim() === want) continue;
+        if (writeCloudArchive(arch, want, st)) healed += 1;
+        else failed += 1;
       }
-      if (missing && !hit) {
-        emitEvent(target.name + " 云端记忆档案未包含注入内容（" + missing + " 个文件），建议重新安装", "warn");
-      }
+    }
+    if (healed) {
+      emitEvent("检测到云记忆被回写或缺失，已自动补注入 " + healed + " 个档案", "info");
+    }
+    if (failed) {
+      emitEvent("云记忆补写失败 " + failed + " 个档案（文件可能被占用，退出客户端后会自动重试）", "warn");
     }
   }
 

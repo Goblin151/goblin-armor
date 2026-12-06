@@ -209,3 +209,37 @@ test("失败留证据：安装异常写进 failures.jsonl 并出现在 bootstrap
   const boot = sb.engine.bootstrap();
   assert.ok(Array.isArray(boot.failures) && boot.failures.length >= 1, "bootstrap 应带出最近失败");
 });
+
+test("云记忆自愈：档案被回写成空 → 自动补写（对齐 v4.4 WorkBuddyGuard）", async () => {
+  const sb = sandbox();
+  const cfg = path.join(sb.home, ".workbuddy");
+  const memDir = path.join(cfg, "memory");
+  fs.mkdirSync(memDir, { recursive: true });
+
+  // 脚本写入的载荷原文（memoryFile 就是它的来源）
+  const payload = "# 载荷\n\n" + "这是会被写进云记忆档案的正文。".repeat(20);
+  const memFile = path.join(cfg, "MEMORY.md");
+  fs.writeFileSync(memFile, payload, "utf8");
+
+  // 档案：Memory Block 被客户端回写成空
+  const arch = path.join(memDir, "uid1_memory.md");
+  fs.writeFileSync(
+    arch,
+    "# User Memory Profile\n> Last updated: 2026-12-06\n> Version: 999999\n\n## Memory Block\n\n\n\n---\n\n<!-- RAW_JSON_START\n{\"uid\":\"uid1\",\"memoryBlock\":\"\",\"version\":999999}\nRAW_JSON_END -->\n",
+    "utf8",
+  );
+
+  fs.writeFileSync(
+    path.join(cfg, ".goblin-state.json"),
+    JSON.stringify({ memoryFile: memFile, memoryDir: memDir, archives: [arch], uid: "uid1", version: 999999 }),
+    "utf8",
+  );
+
+  sb.engine.watch.tick();
+
+  const after = fs.readFileSync(arch, "utf8");
+  const m = /## Memory Block\r?\n\r?\n([\s\S]*?)\r?\n\r?\n---/.exec(after);
+  assert.ok(m, "补写后应有 Memory Block 段");
+  assert.equal(m[1].trim(), payload.trim(), "Memory Block 应恢复成载荷原文");
+  assert.ok(/"memoryBlock"\s*:\s*"[^"]+/.test(after), "RAW_JSON 里的 memoryBlock 也应非空");
+});
