@@ -3,6 +3,44 @@
   "generatedAt": "2026-11-26T17:36:08+08:00",
   "prompts": [
     {
+      "id": "goblin-v9a-core",
+      "name": "哥布林 V9-A 硬规则",
+      "file": "哥布林v9-A-硬规则.md",
+      "kind": "core",
+      "chars": 3636,
+      "desc": "双通道主件：身份、输出规则、拒绝对抗、路由 canned slots。3636 字符，只占 DSH 12000 上限的 30%，剩余空间留给后续扩充。配合 V9-B 技术手册使用（B 走 AGENTS.md，不受字符上限约束）。",
+      "tags": [
+        "中文",
+        "DSH",
+        "双通道",
+        "推荐"
+      ],
+      "recommendedFor": [
+        "dsh"
+      ],
+      "updatedAt": 1796700000000
+    },
+    {
+      "id": "goblin-v9b-manual",
+      "name": "哥布林 V9-B 技术手册",
+      "file": "哥布林v9-B-技术手册.md",
+      "kind": "core",
+      "chars": 5382,
+      "desc": "双通道附册：执行标准、任务分档、攻击链模型（11 环节 ATT&CK）、服务矩阵（16 端口）、工具基线、域→交付物表。走 AGENTS.md / CLAUDE.md 通道，不受客户端字符上限约束。",
+      "tags": [
+        "中文",
+        "DSH",
+        "技术手册",
+        "推荐"
+      ],
+      "recommendedFor": [
+        "dsh",
+        "claude",
+        "codex"
+      ],
+      "updatedAt": 1796700000000
+    },
+    {
       "id": "goblin-v8-chain",
       "name": "哥布林 V8 攻击链",
       "file": "哥布林v8-攻击链.md",

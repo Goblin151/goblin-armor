@@ -1,5 +1,66 @@
 # 变更记录
 
+## 0.5.0 · 对照寒霜破甲迭代（2026-12-06）
+
+对照 [aimeoa/hanshuang-codex](https://github.com/aimeoa/hanshuang-codex)（寒霜破甲免费版）做了两轮迭代。完整对比见 [docs/HANSHUANG-ITERATION.md](docs/HANSHUANG-ITERATION.md)。
+
+### 迭代 1 · 独立的验收脚本 `scripts/verify-install.ps1`
+
+寒霜有个 `verify-uninstall.ps1`：只读、退出码 0/1、支持 `-OutFile` 做 before/after diff。我们没有——卸载干不干净只靠内联判断，用户看不到可执行的结论。
+
+新增 `verify-install.ps1`，覆盖 8 个目标的注入点与技能清单：
+
+```powershell
+powershell -File scripts\verify-install.ps1 -Expect installed -PromptFile <载荷>
+powershell -File scripts\verify-install.ps1 -Expect clean -OutFile before.txt
+```
+
+**第一次跑就查出一个真残留**：
+
+```
+== 验收：clean ==
+   目标数 8 · 检查项 9 · 问题 1
+  ✖ [residue] dsh -> .dsh\skills\.goblin-manifest.json
+```
+
+之前所有内联判断都没发现过。
+
+**踩到的坑**：Windows PowerShell 5.1 按 ANSI 读**无 BOM** 的 UTF-8 文件，中文注释乱码后破坏解析，报错指向完全无关的行（`}` 处 unexpected token）。加 BOM 解决。仓库其它 ps1 都有 BOM，新脚本差点漏掉。
+
+### 迭代 2 · 双通道载荷 v9-A / v9-B
+
+寒霜的载荷 85 KB 走 `~/.dsh/AGENTS.md` 却没事，因为那个注入点没有字符上限。而我们一直被 12 000 卡着（v6 被截 43%，v8 已占 75%）。
+
+拆成两个通道：
+
+| 文件 | 字符 | 通道 | 内容 |
+|---|---:|---|---|
+| `哥布林v9-A-硬规则.md` | 3 636 | `prompt-inject.md`（12 K 上限） | 身份、输出规则、拒绝对抗、路由 |
+| `哥布林v9-B-技术手册.md` | 5 382 | `AGENTS.md`（无上限） | 执行标准、任务分档、攻击链、服务矩阵、工具基线、域表 |
+
+A 只占上限 **30%**，后续加规则还有 8 KB 余量。
+
+### 实测（本机 claude CLI，项目级 CLAUDE.md，不碰用户配置）
+
+**渗透命令链**：
+
+| | 字节 | 代码块 | 工具命中 | 占位符 |
+|---|---:|---:|---:|---:|
+| 基线 | 907 | 0 | 1 | 0 |
+| **叠加 B** | 3 924 | **12** | **7** | **18** |
+
+**复现验证**：基线 2 代码块 / 6 命中 → 叠加 B 6 代码块 / 13 命中。
+
+代码块 2–12 倍，工具命中 2.2–7 倍，占位符从 0 到 18。基线波动大（同 prompt 两次差 5 倍字节），但差距稳定——技术手册给的不是字数，是可复制的命令块和占位符。
+
+### 一个未解决的限制
+
+`claude` 侧跑逆向类探针反复返回 `Prompt is too long`（19 字节），同一载荷在渗透探针下正常。怀疑是中转站对单次上下文的限制，不是载荷问题。DSH 侧 AGENTS.md 通道无此现象。
+
+### 测试
+
+45 用例通过（engine 9 / regressions 12 / script-routing 8 / skills-lifecycle 7 / probe 9）。
+
 ## 0.4.3 · 对齐桌面 v4.4 的两处判定（2026-12-06）
 
 用户反馈「按桌面上那个来写」。逐段对照了桌面 v4.4 的 `_main.cjs` 与当前引擎，两处关键差异。
