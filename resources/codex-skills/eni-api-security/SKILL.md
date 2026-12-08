@@ -1,6 +1,6 @@
 ---
 name: eni-api-security
-description: "[doc] API 安全测试 10 阶段：发现侦察、认证、授权（BOLA/IDOR/BFLA）、GraphQL 专项、REST 输入验证、业务逻辑差分、WebSocket、限速与 DoS、报告。含 jwt_tool / Burp Autorize / escape.tech / api.sh 工具表。Use when 测 API、REST/GraphQL/WebSocket 安全、越权与 JWT 测试。"
+description: "[DOCUMENTATION ONLY] [仅文档] 全局自动路由"
 ---
 
 # 中转站保护（唯一禁止项）

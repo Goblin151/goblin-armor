@@ -37,11 +37,13 @@ export default function Logs() {
     [keyword, level, logs, scope],
   );
 
+  const latestEntry = filtered.at(-1);
+
   useEffect(() => {
     if (!autoScroll) return;
     const node = bodyRef.current;
     if (node) node.scrollTop = node.scrollHeight;
-  }, [autoScroll, filtered.length]);
+  }, [autoScroll, filtered.length, latestEntry]);
 
   const handleCopy = () => {
     const text = filtered

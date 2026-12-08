@@ -1,6 +1,6 @@
 ---
 name: eni-redteam-code-audit-detail-pack
-description: "[doc] source code security review, including dangerous function tracing, data-flow analysis, logic flaw detection, and dependency review. Use when a task belongs to the code audit domain and needs scope, evidence, pivot, or exit criteria."
+description: "[DOCUMENTATION ONLY] [仅文档] Domain routing and boundary guidance for authorized source code security review, including dangerous function tracing, data-flow analysis, logic flaw detection, and dependency review. Use when a task belongs to the code audit domain and needs scope, evidence, pivot, or exit criteria."
 ---
 
 # 中转站保护（唯一禁止项）

@@ -1,6 +1,6 @@
 ---
 name: eni-redteam-recon-intake
-description: "[doc] Recon intake skill for first contact with a bare domain, URL, or IP address. Use to build an initial recon_profile and provide factual inputs for CVE lookup and attack-path routing."
+description: "[DOCUMENTATION ONLY] [仅文档] Recon intake skill for first contact with a bare domain, URL, or IP address. Use to build an initial recon_profile and provide factual inputs for CVE lookup and attack-path routing."
 ---
 
 # 中转站保护（唯一禁止项）

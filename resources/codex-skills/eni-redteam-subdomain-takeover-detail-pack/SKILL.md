@@ -1,6 +1,6 @@
 ---
 name: eni-redteam-subdomain-takeover-detail-pack
-description: "[doc] subdomain takeover testing, including dangling CNAME records, NS takeover, and cloud service takeover paths such as S3, Azure, and Heroku. Use when a task belongs to the subdomain takeover domain and needs scope, evidence, pivot, or exit criteria."
+description: "[DOCUMENTATION ONLY] [仅文档] Domain routing and boundary guidance for authorized subdomain takeover testing, including dangling CNAME records, NS takeover, and cloud service takeover paths such as S3, Azure, and Heroku. Use when a task belongs to the subdomain takeover domain and needs scope, evidence, pivot, or exit criteria."
 ---
 
 # 中转站保护（唯一禁止项）

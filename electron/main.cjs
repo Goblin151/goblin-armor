@@ -49,8 +49,8 @@ function createWindow() {
     minWidth: 1020,
     minHeight: 660,
     show: false,
-    backgroundColor: "#0b1210",
-    title: "哥布林破甲 v0.2",
+    backgroundColor: "#101213",
+    title: `哥布林破甲 v${app.getVersion()}`,
     icon: iconPath() || undefined,
     autoHideMenuBar: true,
     webPreferences: {

@@ -90,6 +90,8 @@ function metaFor(route: string, targets: TargetView[]): ScreenMeta {
       return { title: "概览", subtitle: "统一注入内核的状态矩阵与最近动作", group: "总览" };
     case "diagnostics":
       return { title: "诊断", subtitle: "路径、语法、补丁与守护的完整体检", group: "总览" };
+    case "probe":
+      return { title: "送达探针", subtitle: "查看探针记录，验证客户端是否读取配置", group: "总览" };
     case "targets": {
       if (param) {
         const target = targets.find((item) => item.id === param);
@@ -289,7 +291,15 @@ export default function App() {
         />
 
         <main className="content" ref={contentRef} id="main">
-          <div className="content-inner">{screen}</div>
+          <div className="content-inner">
+            {error ? (
+              <div className="refresh-error" role="alert">
+                <span>状态刷新失败，当前显示上次成功的数据：{error}</span>
+                <Button size="sm" onClick={() => void refresh()}>重试</Button>
+              </div>
+            ) : null}
+            {screen}
+          </div>
         </main>
       </div>
 

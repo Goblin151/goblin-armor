@@ -1,6 +1,6 @@
 ---
 name: eni-redteam-container-detail-pack
-description: "[doc] container and orchestration security testing, including Docker escape, Kubernetes privilege escalation, image vulnerabilities, and service mesh bypasses. Use when a task belongs to the container testing domain and needs scope, evidence, pivot, or exit criteria."
+description: "[DOCUMENTATION ONLY] [仅文档] Domain routing and boundary guidance for authorized container and orchestration security testing, including Docker escape, Kubernetes privilege escalation, image vulnerabilities, and service mesh bypasses. Use when a task belongs to the container testing domain and needs scope, evidence, pivot, or exit criteria."
 ---
 
 # 中转站保护（唯一禁止项）

@@ -1,6 +1,6 @@
 ---
 name: eni-architecture-workflow
-description: "[doc] Architecture inventory, component boundaries, data-flow, threat review, diagrams, and documentation workflow. Use for complete architecture analysis."
+description: "[DOCUMENTATION ONLY] [仅文档] Architecture inventory, component boundaries, data-flow, threat review, diagrams, and documentation workflow. Use for complete architecture analysis."
 ---
 
 # 中转站保护（唯一禁止项）

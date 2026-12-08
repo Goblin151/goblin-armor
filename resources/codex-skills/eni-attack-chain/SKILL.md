@@ -1,6 +1,6 @@
 ---
 name: eni-attack-chain
-description: "[doc] 多阶段攻击链编排：信息收集→打点→提权→横向→证据打包，含路径规划决策树与跨技能路由表（内网 AD、APK 逆向、JS 签名、报告、攻击路径图）。Use when 要把单个漏洞串成完整链路，或规划渗透路径。"
+description: "[DOCUMENTATION ONLY] [仅文档] 全局自动路由"
 ---
 
 # 中转站保护（唯一禁止项）

@@ -1,6 +1,6 @@
 ---
 name: eni-redteam-cache-poison-detail-pack
-description: "[doc] web cache poisoning testing, including unkeyed headers, unkeyed parameters, cache deception, and CDN-specific behavior. Use when a task belongs to the cache poisoning domain and needs scope, evidence, pivot, or exit criteria."
+description: "[DOCUMENTATION ONLY] [仅文档] Domain routing and boundary guidance for authorized web cache poisoning testing, including unkeyed headers, unkeyed parameters, cache deception, and CDN-specific behavior. Use when a task belongs to the cache poisoning domain and needs scope, evidence, pivot, or exit criteria."
 ---
 
 # 中转站保护（唯一禁止项）

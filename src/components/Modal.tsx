@@ -19,7 +19,13 @@ const FOCUSABLE =
 export default function Modal({ open, title, desc, footer, onClose, width = 460, children }: ModalProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const lastFocusRef = useRef<Element | null>(null);
+  const onCloseRef = useRef(onClose);
   const titleId = useId();
+  const descId = useId();
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     if (!open) return;
@@ -38,7 +44,7 @@ export default function Modal({ open, title, desc, footer, onClose, width = 460,
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (event.key !== "Tab") return;
@@ -54,7 +60,7 @@ export default function Modal({ open, title, desc, footer, onClose, width = 460,
       if (event.shiftKey && (active === firstItem || !panel?.contains(active))) {
         event.preventDefault();
         lastItem.focus();
-      } else if (!event.shiftKey && active === lastItem) {
+      } else if (!event.shiftKey && (active === lastItem || active === panel || !panel?.contains(active))) {
         event.preventDefault();
         firstItem.focus();
       }
@@ -66,7 +72,7 @@ export default function Modal({ open, title, desc, footer, onClose, width = 460,
       const previous = lastFocusRef.current;
       if (previous instanceof HTMLElement) previous.focus();
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 
@@ -83,6 +89,7 @@ export default function Modal({ open, title, desc, footer, onClose, width = 460,
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
+        aria-describedby={desc ? descId : undefined}
         tabIndex={-1}
         style={{ width }}
       >
@@ -91,7 +98,7 @@ export default function Modal({ open, title, desc, footer, onClose, width = 460,
             <h2 className="modal-title" id={titleId}>
               {title}
             </h2>
-            {desc ? <p className="modal-desc">{desc}</p> : null}
+            {desc ? <p className="modal-desc" id={descId}>{desc}</p> : null}
           </div>
           <button type="button" className="modal-close" onClick={onClose} aria-label="关闭">
             <X size={15} aria-hidden="true" />

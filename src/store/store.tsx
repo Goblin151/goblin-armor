@@ -3,7 +3,7 @@
  *
  * 约定（docs/UI-CONTRACT.md 第 5 节）：
  * - 页面只从这里取数据，不直接调用 src/api.ts；
- * - 所有会写盘的异步动作走 store.run(label, fn)，统一 busy / toast / refresh；
+ * - 页面调用 actions，动作内部统一 execute / busy / toast / refresh，不重复包裹 run；
  * - 日志上限 500 条，失败不抛给 React 边界。
  */
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
@@ -64,6 +64,7 @@ export interface StoreActions {
   uninstall(targetId: TargetId): Promise<RunResult>;
   restore(targetId: TargetId): Promise<RunResult>;
   verify(targetId: TargetId): Promise<RunResult>;
+  verifyMany(targetIds: TargetId[], label?: string): Promise<RunResult>;
   restart(targetId: TargetId): Promise<RunResult>;
   skillSync(targetId: TargetId): Promise<RunResult>;
   mcpApply(targetId: string): Promise<RunResult>;
@@ -144,6 +145,14 @@ function fallbackRun(action: RunResult["action"], targetId?: TargetId): RunResul
   return { ok: false, action, targetId, durationMs: 0, steps: [], log: "", error: "动作未完成" };
 }
 
+function mergeLogs(history: LogEntry[], incoming: LogEntry[]): LogEntry[] {
+  const unique = new Map<string, LogEntry>();
+  for (const entry of [...history, ...incoming]) {
+    unique.set(JSON.stringify([entry.ts, entry.scope, entry.level, entry.text]), entry);
+  }
+  return [...unique.values()].sort((a, b) => a.ts - b.ts).slice(-500);
+}
+
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -164,18 +173,23 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   const toastSeq = useRef(0);
-  const toastTimers = useRef<number[]>([]);
+  const toastTimers = useRef(new Map<number, number>());
+  const operationRef = useRef<string | null>(null);
+  const refreshSeq = useRef(0);
 
   const toast = useCallback((tone: ToastTone, text: string) => {
     const id = ++toastSeq.current;
     setToasts((prev) => [...prev.slice(-2), { id, tone, text }]);
     const timer = window.setTimeout(() => {
       setToasts((prev) => prev.filter((item) => item.id !== id));
+      toastTimers.current.delete(id);
     }, 3500);
-    toastTimers.current.push(timer);
+    toastTimers.current.set(id, timer);
   }, []);
 
   const dismissToast = useCallback((id: number) => {
+    window.clearTimeout(toastTimers.current.get(id));
+    toastTimers.current.delete(id);
     setToasts((prev) => prev.filter((item) => item.id !== id));
   }, []);
 
@@ -183,6 +197,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const timers = toastTimers.current;
     return () => {
       timers.forEach((timer) => window.clearTimeout(timer));
+      timers.clear();
     };
   }, []);
 
@@ -204,24 +219,22 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  const probeList = useCallback(async () => {
-    try {
-      const list = await api.probeList();
-      setProbes(list);
-      return list;
-    } catch {
-      return [];
-    }
-  }, []);
-
   const refresh = useCallback(async () => {
+    const request = ++refreshSeq.current;
     try {
       const data = await api.bootstrap();
+      if (request !== refreshSeq.current) return;
       applyBootstrap(data);
-      void probeList();
       setError(null);
+      const [skillList, probeRecords, logList] = await Promise.allSettled([api.skills(), api.probeList(), api.logs()]);
+      if (request !== refreshSeq.current) return;
+      if (skillList.status === "fulfilled") setSkills(skillList.value);
+      if (probeRecords.status === "fulfilled") setProbes(probeRecords.value);
+      if (logList.status === "fulfilled") setLogs((current) => mergeLogs(logList.value, current));
+      const failures = [skillList, probeRecords, logList].filter((item) => item.status === "rejected");
+      if (failures.length) setError("部分列表未能刷新，请重试");
     } catch (err) {
-      setError(errorText(err));
+      if (request === refreshSeq.current) setError(errorText(err));
     }
   }, [applyBootstrap]);
 
@@ -249,10 +262,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (alive) setError(errorText(err));
       }
       try {
-        const [skillList, logList] = await Promise.all([api.skills(), api.logs()]);
+        const [skillList, logList, probeRecords] = await Promise.allSettled([api.skills(), api.logs(), api.probeList()]);
         if (!alive) return;
-        setSkills(skillList);
-        setLogs(logList.slice(-500));
+        if (skillList.status === "fulfilled") setSkills(skillList.value);
+        if (logList.status === "fulfilled") setLogs((current) => mergeLogs(logList.value, current));
+        if (probeRecords.status === "fulfilled") setProbes(probeRecords.value);
+        if ([skillList, logList, probeRecords].some((item) => item.status === "rejected")) {
+          setError((current) => current ?? "部分列表加载失败，请重试");
+        }
       } catch {
         // 技能 / 日志属于次要数据，失败不影响主界面
       } finally {
@@ -294,6 +311,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const execute = useCallback(
     async <T,>(label: string, fn: () => Promise<T>, opts?: ExecuteOptions<T>): Promise<T | null> => {
+      if (operationRef.current) {
+        toast("info", `正在${operationRef.current}，请等待完成`);
+        return null;
+      }
+      operationRef.current = label;
       setBusy(label);
       try {
         const result = await fn();
@@ -310,7 +332,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               : null;
           if (message) toast("ok", message);
         }
-        if (opts?.refresh !== false) void refresh();
+        if (opts?.refresh !== false) await refresh();
         return result;
       } catch (err) {
         const text = `${label}失败：${errorText(err)}`;
@@ -318,6 +340,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         toast("danger", text);
         return null;
       } finally {
+        operationRef.current = null;
         setBusy(null);
       }
     },
@@ -341,6 +364,31 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       execute("装回原始记忆", () => api.restore(targetId)).then((r) => r ?? fallbackRun("restore", targetId)),
     verify: (targetId) =>
       execute("校验", () => api.verify(targetId)).then((r) => r ?? fallbackRun("verify", targetId)),
+    verifyMany: (targetIds, label = "批量校验") => execute(label, async () => {
+      const ids = [...new Set(targetIds)];
+      const results: RunResult[] = [];
+      for (const id of ids) {
+        try {
+          results.push(await api.verify(id));
+        } catch (err) {
+          results.push({ ...fallbackRun("verify", id), error: errorText(err) });
+        }
+      }
+      const failed = results.filter((item) => !item.ok).length;
+      return {
+        ok: ids.length > 0 && failed === 0,
+        action: "verify",
+        durationMs: results.reduce((sum, item) => sum + item.durationMs, 0),
+        steps: results.flatMap((item, index) => {
+          const name = targets.find((target) => target.id === ids[index])?.name ?? ids[index];
+          return item.steps.length
+            ? item.steps.map((step) => ({ ...step, title: `${name} · ${step.title}` }))
+            : [{ title: name, ok: item.ok, detail: item.error }];
+        }),
+        log: results.map((item) => item.log).filter(Boolean).join("\n"),
+        error: !ids.length ? "当前筛选下没有可校验的目标" : failed ? `${failed} 个目标校验未通过` : undefined,
+      } satisfies RunResult;
+    }).then((r) => r ?? fallbackRun("verify")),
     restart: (targetId) =>
       execute("重启客户端", () => api.restart(targetId)).then((r) => r ?? fallbackRun("restore", targetId)),
     skillSync: (targetId) =>
@@ -348,22 +396,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     mcpApply: (targetId) =>
       execute("写入 MCP 配置", () => api.mcpApply(targetId)).then((r) => r ?? fallbackRun("apply")),
     probeCreate: (targetId, pointKey) =>
-      execute("生成送达探针", () => api.probeCreate({ targetId, pointKey })).then((r) => {
-        void probeList();
-        return r ?? fallbackRun("install", targetId);
-      }),
+      execute("生成送达探针", () => api.probeCreate({ targetId, pointKey })).then((r) => r ?? fallbackRun("install", targetId)),
     probeCheck: async (token, answer) => {
-      const rec = await api.probeCheck({ token, answer });
-      await probeList();
+      const rec = await execute("核对送达探针", () => api.probeCheck({ token, answer }));
       if (rec?.checked) {
         const v = rec.checked.verdict;
         toast(v.hit ? "ok" : "danger", v.hit ? "探针命中：" + v.detail : "探针未命中：" + v.detail);
       }
     },
     probeRevoke: async (token) => {
-      await api.probeRevoke({ token });
-      await probeList();
-      toast("info", "已撤掉探针");
+      await execute("撤销送达探针", () => api.probeRevoke({ token }), { success: () => "已撤掉探针" });
     },
     patchApply: (id) => execute("应用补丁", () => api.patchApply(id)).then((r) => r ?? fallbackRun("apply")),
     patchRevert: (id) => execute("还原补丁", () => api.patchRevert(id)).then((r) => r ?? fallbackRun("revert")),
@@ -543,17 +585,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   );
 
   const runDoctor = useCallback(async () => {
-    setBusy("重新诊断");
-    try {
-      const report = await api.doctor();
-      setDoctor(report);
-      toast("ok", `诊断完成 · ${report.checks.length} 项检查 · ${formatDuration(report.durationMs)}`);
-    } catch (err) {
-      toast("danger", `诊断失败：${errorText(err)}`);
-    } finally {
-      setBusy(null);
-    }
-  }, [toast]);
+    const report = await execute("重新诊断", () => api.doctor(), {
+      success: (next) => `诊断完成 · ${next.checks.length} 项检查 · ${formatDuration(next.durationMs)}`,
+      refresh: false,
+    });
+    if (report) setDoctor(report);
+  }, [execute]);
 
   const exportDoctor = useCallback(async (): Promise<{ path: string; content: string } | null> => {
     try {

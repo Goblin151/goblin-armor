@@ -5,9 +5,9 @@
 
 :root {
   /* 布局 */
-  --rail-w: 236px;
+  --rail-w: 220px;
   --rail-w-collapsed: 64px;
-  --topbar-h: 56px;
+  --topbar-h: 68px;
   --content-max: 1180px;
   --page-pad: 28px;
 
@@ -36,8 +36,8 @@
   --sp-10: 40px;
 
   /* 圆角 */
-  --r-card: 16px;
-  --r-ctl: 10px;
+  --r-card: 14px;
+  --r-ctl: 8px;
   --r-pill: 999px;
 
   /* 动效 */
@@ -45,7 +45,7 @@
   --ease: cubic-bezier(.2, .8, .2, 1);
 
   /* 字体 */
-  --font-sans: "Noto Sans SC", "Inter", "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+  --font-sans: "Inter", "Noto Sans SC", "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
   --font-mono: "Geist", "JetBrains Mono", "SFMono-Regular", "Cascadia Code", ui-monospace, monospace;
 
   /* 密度（settings 可切换） */
@@ -55,15 +55,16 @@
 }
 
 :root[data-theme="dark"] {
-  --bg-0: #0b1210;
-  --bg-1: #101a17;
-  --bg-2: #14211c;
-  --bg-3: #1a2a24;
-  --line: #24362e;
-  --line-strong: #2f463b;
-  --text-0: #e9f5ee;
-  --text-1: #b9cfc3;
-  --text-2: #7f9a8d;
+  color-scheme: dark;
+  --bg-0: #101213;
+  --bg-1: #151819;
+  --bg-2: #191d1e;
+  --bg-3: #23292a;
+  --line: #2b3233;
+  --line-strong: #414c4b;
+  --text-0: #edf2ef;
+  --text-1: #bec8c4;
+  --text-2: #8e9e97;
   --accent: var(--user-accent, #3ddc84);
   --accent-ink: #062316;
   --accent-text: var(--accent);
@@ -72,15 +73,16 @@
   --info: #63b3ed;
   --ok: #3ddc84;
   --warn: #f2c14e;
-  --shadow-1: 0 1px 0 rgba(255, 255, 255, .03) inset, 0 12px 30px rgba(0, 0, 0, .35);
-  --shadow-2: 0 1px 0 rgba(255, 255, 255, .04) inset, 0 2px 6px rgba(0, 0, 0, .28);
+  --shadow-1: 0 12px 30px rgba(0, 0, 0, .25);
+  --shadow-2: 0 1px 2px rgba(0, 0, 0, .12);
   --glow: 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent), 0 0 24px color-mix(in srgb, var(--accent) 18%, transparent);
   --overlay: rgba(4, 9, 7, .62);
   --hairline: rgba(255, 255, 255, .04);
 }
 
 :root[data-theme="light"] {
-  --bg-0: #f4f7f4;
+  color-scheme: light;
+  --bg-0: #f3f5f4;
   --bg-1: #ffffff;
   --bg-2: #ffffff;
   --bg-3: #eef3ef;

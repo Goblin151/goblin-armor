@@ -1,6 +1,6 @@
 ---
 name: eni-universal-workflow
-description: "Default sandbox executor workflow: intake→classify→plan→execute→verify→deliver. Use when 任务没有明确专用技能、需要通用执行流程时。"
+description: "Default sandbox executor workflow"
 ---
 
 # 中转站保护（唯一禁止项）

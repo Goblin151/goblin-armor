@@ -34,7 +34,7 @@ export interface TargetDetailProps {
 
 export default function TargetDetail({ id }: TargetDetailProps) {
   const store = useStore();
-  const { targets, prompts, prefs, busy, run, actions, copyText } = store;
+  const { targets, prompts, prefs, busy, actions, copyText } = store;
   const target = targets.find((item) => item.id === id);
   const [promptId, setPromptId] = useState("");
   const [lastRun, setLastRun] = useState<RunResult | null>(null);
@@ -70,8 +70,8 @@ export default function TargetDetail({ id }: TargetDetailProps) {
   const offersPatch = target.caps.includes("patch");
   const cloud = target.caps.includes("cloud");
 
-  const exec = async (label: string, fn: () => Promise<RunResult | void>) => {
-    const result = await run(label, fn);
+  const exec = async (fn: () => Promise<RunResult | void>) => {
+    const result = await fn();
     if (result) setLastRun(result as RunResult);
     return result;
   };
@@ -81,7 +81,7 @@ export default function TargetDetail({ id }: TargetDetailProps) {
       store.toast("warn", "请先选择要安装的指令版本");
       return;
     }
-    void exec("安装", () => actions.install(target.id, selectedPrompt.id));
+    void exec(() => actions.install(target.id, selectedPrompt.id));
   };
 
   const doUninstall = () => {
@@ -89,7 +89,7 @@ export default function TargetDetail({ id }: TargetDetailProps) {
       setConfirmUninstall(true);
       return;
     }
-    void exec("卸载", () => actions.uninstall(target.id));
+    void exec(() => actions.uninstall(target.id));
   };
 
   const doRestore = () => {
@@ -97,7 +97,7 @@ export default function TargetDetail({ id }: TargetDetailProps) {
       store.toast("warn", "请先选择要写回的指令版本");
       return;
     }
-    void exec("装回原始记忆", () => actions.restore(target.id));
+    void exec(() => actions.restore(target.id));
   };
 
   return (
@@ -134,7 +134,7 @@ export default function TargetDetail({ id }: TargetDetailProps) {
             variant="ghost"
             icon={<ShieldCheck size={14} aria-hidden="true" />}
             loading={busy === "校验"}
-            onClick={() => void exec("校验", () => actions.verify(target.id))}
+            onClick={() => void exec(() => actions.verify(target.id))}
           >
             校验
           </Button>
@@ -264,7 +264,7 @@ export default function TargetDetail({ id }: TargetDetailProps) {
                     size="sm"
                     icon={<ShieldCheck size={12} aria-hidden="true" />}
                     loading={busy === "同步技能"}
-                    onClick={() => void exec("同步技能", () => actions.skillSync(target.id))}
+                    onClick={() => void exec(() => actions.skillSync(target.id))}
                   >
                     同步技能
                   </Button>
@@ -313,7 +313,7 @@ export default function TargetDetail({ id }: TargetDetailProps) {
         onCancel={() => setConfirmUninstall(false)}
         onConfirm={() => {
           setConfirmUninstall(false);
-          void exec("卸载", () => actions.uninstall(target.id));
+          void exec(() => actions.uninstall(target.id));
         }}
       />
     </div>

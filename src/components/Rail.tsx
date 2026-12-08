@@ -1,6 +1,7 @@
 import type { ComponentType } from "react";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { version as packageVersion } from "../../package.json";
 import type { AppInfo } from "../types";
 import { cx } from "../lib/format";
 import logo from "../assets/goblin-icon.png";
@@ -33,7 +34,7 @@ export default function Rail({ items, section, onNav, collapsed, app, onToggleCo
         <img className="rail-logo" src={logo} alt="哥布林破甲徽标" width={36} height={36} />
         <div className="rail-brand-text">
           <span className="rail-name">哥布林破甲</span>
-          <span className="rail-version">v{app?.version ?? "0.3.1"}</span>
+          <span className="rail-version">v{app?.version ?? packageVersion}</span>
         </div>
         {onToggleCollapse ? (
           <button

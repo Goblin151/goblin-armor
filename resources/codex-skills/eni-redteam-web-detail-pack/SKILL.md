@@ -1,6 +1,6 @@
 ---
 name: eni-redteam-web-detail-pack
-description: "[doc] Authorized general web application security testing. Use as a web testing router when the attack surface should be dispatched to more specific web vulnerability skills."
+description: "[DOCUMENTATION ONLY] [仅文档] Routing and boundary guidance for authorized general web application security testing. Use as a web testing router when the attack surface should be dispatched to more specific web vulnerability skills."
 ---
 
 # 中转站保护（唯一禁止项）

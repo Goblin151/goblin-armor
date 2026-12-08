@@ -1,5 +1,6 @@
-import { Activity, BookOpen, ChevronRight, Crosshair, Database, Layers, ShieldCheck, Wrench, Zap } from "lucide-react";
-import type { RunResult, TargetView } from "../types";
+import { useState } from "react";
+import { Activity, ArrowUpRight, BookOpen, ChevronRight, Crosshair, Database, Layers, ShieldCheck, Wrench, Zap } from "lucide-react";
+import { version as packageVersion } from "../../package.json";
 import { useStore } from "../store/store";
 import { navigate } from "../lib/router";
 import { percent, timeAgo } from "../lib/format";
@@ -10,15 +11,19 @@ import Card from "../components/Card";
 import StatTile from "../components/StatTile";
 import StatusDot from "../components/StatusDot";
 import Toggle from "../components/Toggle";
+import ConfirmDialog from "../components/ConfirmDialog";
 import logo from "../assets/goblin-icon.png";
 
 export default function Overview() {
   const store = useStore();
-  const { app, targets, prompts, skills, patches, watch, logs, busy, run, actions, toggleWatch } = store;
+  const { app, targets, prompts, skills, patches, watch, logs, busy, actions, toggleWatch } = store;
+  const [installOpen, setInstallOpen] = useState(false);
 
   const total = targets.length;
   const installed = targets.filter((target) => target.state === "installed").length;
   const partial = targets.filter((target) => target.state === "partial").length;
+  const detected = targets.filter((target) => target.state !== "missing" && target.state !== "unknown").length;
+  const verifiable = targets.filter((target) => target.state !== "missing" && target.points.length > 0);
   const points = targets.flatMap((target) => target.points);
   const covered = points.filter((point) => point.hasBlock).length;
   const enabledSkills = skills.filter((skill) => skill.enabled).length;
@@ -26,69 +31,87 @@ export default function Overview() {
   const appliedPatches = patches.filter((patch) => patch.state === "applied").length;
   const availablePatches = patches.filter((patch) => patch.state === "applied" || patch.state === "pending").length;
   const events = logs.filter((entry) => entry.level !== "debug").slice(-6).reverse();
+  const recommended = targets.find((item) => item.state === "partial") ?? targets.find((item) => item.state === "clean");
+  const recommendedPrompt = recommended
+    ? prompts.find((item) => item.recommendedFor.includes(recommended.id)) ?? prompts[0]
+    : undefined;
+  const coverage = percent(covered, points.length);
 
   const quickInstall = async () => {
-    const target: TargetView | undefined =
-      targets.find((item) => item.state === "partial") ?? targets.find((item) => item.state === "clean");
+    const target = recommended;
     if (!target) {
-      store.toast("info", "全部目标均已注入，无需重复安装");
+      store.toast("info", "暂无可安装的推荐目标，请到目标页检查客户端状态");
       return;
     }
-    const prompt = prompts.find((item) => item.recommendedFor.includes(target.id)) ?? prompts[0];
+    const prompt = recommendedPrompt;
     if (!prompt) {
       store.toast("warn", "指令库为空，请先在「指令库」新建一份");
       return;
     }
-    await run("安装", () => actions.install(target.id, prompt.id));
+    setInstallOpen(false);
+    await actions.install(target.id, prompt.id);
   };
 
-  const verifyAll = () =>
-    run("全部校验", async () => {
-      const list = targets.filter((target) => target.state !== "missing");
-      const results: RunResult[] = [];
-      for (const target of list) {
-        results.push(await actions.verify(target.id));
-      }
-      const failed = results.filter((result) => !result.ok).length;
-      return {
-        ok: failed === 0,
-        action: "verify",
-        durationMs: results.reduce((sum, result) => sum + result.durationMs, 0),
-        steps: results.flatMap((result, index) =>
-          result.steps.map((step) => ({ ...step, title: `${list[index]?.name ?? ""} · ${step.title}` })),
-        ),
-        log: "",
-        error: failed > 0 ? `${failed} 个目标校验未通过` : undefined,
-      } satisfies RunResult;
-    });
+  const verifyAll = () => {
+    if (!verifiable.length) {
+      store.toast("info", "尚未检测到可校验的客户端");
+      return;
+    }
+    return actions.verifyMany(verifiable.map((target) => target.id), "全部校验");
+  };
 
   return (
     <div className="page-stack overview">
-      <section className="hero">
-        <div className="hero-main">
-          <img className="hero-logo" src={logo} alt="哥布林破甲徽标" width={56} height={56} />
-          <div className="hero-copy">
-            <div className="row wrap">
-              <h1 className="hero-title">哥布林破甲</h1>
-              <Badge tone="ok">v{app?.version ?? "0.3.0"}</Badge>
-              {app?.demo ? <Badge tone="warn">演示数据</Badge> : null}
-            </div>
-            <p className="hero-sub">{app?.codename ?? "Goblin Armor · Unified Kernel"}</p>
-            <p className="hero-desc">
-              九个客户端共用一套注入内核：提示词、技能库、MCP 下发与 asar 深度补丁集中管理；注入块可校验、可卸载、可还原。
-            </p>
-          </div>
+      <div className="overview-heading">
+        <div>
+          <span className="overview-eyebrow">WORKSPACE / OVERVIEW</span>
+          <h1>工作台</h1>
+          <p>客户端状态、配置与最近活动，一处掌握。</p>
         </div>
-        <div className="hero-actions">
-          <Button variant="primary" size="lg" icon={<Zap size={15} aria-hidden="true" />} loading={busy === "安装"} onClick={quickInstall}>
-            一键注入推荐目标
-          </Button>
-          <Button variant="ghost" size="lg" icon={<ShieldCheck size={15} aria-hidden="true" />} loading={busy === "全部校验"} onClick={verifyAll}>
-            全部校验
-          </Button>
-          <Button variant="ghost" size="lg" icon={<BookOpen size={15} aria-hidden="true" />} onClick={() => navigate("/tutorial")}>
-            使用流程
-          </Button>
+        <Button variant="ghost" icon={<ArrowUpRight size={14} aria-hidden="true" />} onClick={() => navigate("/diagnostics")}>
+          环境诊断
+        </Button>
+      </div>
+      <section className="hero">
+        <div className="hero-layout">
+          <div className="hero-workspace">
+            <div className="hero-main">
+              <img className="hero-logo" src={logo} alt="哥布林破甲徽标" width={56} height={56} />
+              <div className="hero-copy">
+                <div className="row wrap">
+                  <h2 className="hero-title">哥布林破甲</h2>
+                  <Badge tone="neutral">v{app?.version ?? packageVersion}</Badge>
+                  {app?.demo ? <Badge tone="warn">演示数据</Badge> : null}
+                </div>
+                <p className="hero-sub">{app?.codename ?? "Goblin Armor · Unified Kernel"}</p>
+                <p className="hero-desc">
+                  管理你的 AI 工作环境，让每一份配置都有迹可循。
+                </p>
+              </div>
+            </div>
+            <div className="hero-actions">
+              <Button variant="primary" size="lg" icon={<Zap size={15} aria-hidden="true" />} loading={busy === "安装"} disabled={Boolean(busy) || !recommended || !recommendedPrompt} onClick={() => setInstallOpen(true)}>
+                {recommended ? `配置 ${recommended.name}` : "暂无待配置目标"}
+              </Button>
+              <Button variant="ghost" size="lg" icon={<ShieldCheck size={15} aria-hidden="true" />} loading={busy === "全部校验"} disabled={Boolean(busy) || !verifiable.length} onClick={verifyAll}>
+                全部校验
+              </Button>
+              <Button variant="ghost" size="lg" icon={<BookOpen size={15} aria-hidden="true" />} onClick={() => navigate("/tutorial")}>
+                使用流程
+              </Button>
+            </div>
+          </div>
+          <div className="hero-health">
+            <div className="coverage-ring" role="img" aria-label={`配置覆盖率 ${coverage}%`}>
+              <svg viewBox="0 0 120 120" aria-hidden="true">
+                <circle className="coverage-track" cx="60" cy="60" r="51" />
+                <circle className="coverage-value" cx="60" cy="60" r="51" pathLength="100" strokeDasharray={`${coverage} 100`} />
+              </svg>
+              <div><strong>{coverage}<small>%</small></strong><span>配置覆盖率</span></div>
+            </div>
+            <p><span className="dot dot-ok" aria-hidden="true" />已配置 {installed} / {total} 个目标</p>
+            <span className="hint-text">{partial ? `${partial} 个目标待完善` : detected ? `已检测到 ${detected} 个客户端` : "等待检测客户端"}</span>
+          </div>
         </div>
         <dl className="hero-meta">
           <div>
@@ -98,12 +121,12 @@ export default function Overview() {
             </dd>
           </div>
           <div>
-            <dt>Electron</dt>
-            <dd>{app?.electron ?? "—"}</dd>
+            <dt>指令库</dt>
+            <dd>{prompts.length} 个版本</dd>
           </div>
           <div>
-            <dt>Node</dt>
-            <dd>{app?.node ?? "—"}</dd>
+            <dt>可用客户端</dt>
+            <dd>{detected} / {total}</dd>
           </div>
           <div>
             <dt>守护</dt>
@@ -118,7 +141,7 @@ export default function Overview() {
           value={`${installed}/${total}`}
           tone={installed === total && total > 0 ? "ok" : "accent"}
           icon={<Layers size={14} />}
-          hint={partial > 0 ? `另有 ${partial} 个目标处于部分注入` : "全部目标状态已收敛"}
+          hint={partial > 0 ? `另有 ${partial} 个目标待完善` : `已检测到 ${detected} 个客户端`}
         />
         <StatTile
           label="注入点覆盖"
@@ -141,14 +164,14 @@ export default function Overview() {
           unit={`已应用 ${appliedPatches}`}
           tone={availablePatches > 0 ? "warn" : "neutral"}
           icon={<Wrench size={14} />}
-          hint={availablePatches > 0 ? "等长补丁可安全落地" : "暂无可用补丁"}
+          hint={availablePatches > 0 ? "应用前查看预览与备份" : "暂无可用补丁"}
         />
       </div>
 
       <div className="overview-grid">
         <Card
-          title="目标状态矩阵"
-          desc="九个客户端共用一套注入内核，点击行查看注入点明细。"
+          title="客户端"
+          desc={`${total} 个目标 · 点击查看配置明细`}
           bare
           actions={
             <Button variant="ghost" size="sm" onClick={() => navigate("/targets")}>
@@ -223,7 +246,7 @@ export default function Overview() {
 
         <div className="overview-side">
           <Card
-            title="守护"
+            title="守护与活动"
             desc="发现注入块漂移时自动修复，轮询在后台执行。"
             actions={<StatusDot state={watch.enabled ? "ok" : "idle"} />}
           >
@@ -286,6 +309,14 @@ export default function Overview() {
           </Card>
         </div>
       </div>
+      <ConfirmDialog
+        open={installOpen}
+        title={`配置 ${recommended?.name ?? "推荐目标"}`}
+        body={`将使用「${recommendedPrompt?.name ?? ""}」写入 ${recommended?.name ?? ""} 的配置，完成后请重启客户端。`}
+        confirmText="确认安装"
+        onCancel={() => setInstallOpen(false)}
+        onConfirm={() => void quickInstall()}
+      />
     </div>
   );
 }

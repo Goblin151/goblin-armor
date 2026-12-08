@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Search, ShieldCheck } from "lucide-react";
-import type { RunResult, TargetState } from "../types";
+import type { TargetState } from "../types";
 import { useStore } from "../store/store";
 import { navigate } from "../lib/router";
 import { cx } from "../lib/format";
@@ -23,7 +23,7 @@ const FILTERS: Array<{ value: Filter; label: string }> = [
 
 export default function Targets() {
   const store = useStore();
-  const { targets, prompts, busy, run, actions } = store;
+  const { targets, prompts, busy, actions } = store;
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [pendingId, setPendingId] = useState<string | null>(null);
@@ -58,36 +58,10 @@ export default function Targets() {
       store.toast("warn", "指令库为空，请先在「指令库」新建一份");
       return;
     }
-    void withPending(target.id, () => run("安装", () => actions.install(target.id, prompt.id)));
+    void withPending(target.id, () => actions.install(target.id, prompt.id));
   };
 
-  const verifyAll = () =>
-    run("批量校验", async () => {
-      const results: RunResult[] = [];
-      for (const target of filtered) {
-        if (target.state === "missing") continue;
-        results.push(await actions.verify(target.id));
-      }
-      if (results.length === 0) {
-        return {
-          ok: false,
-          action: "verify",
-          durationMs: 0,
-          steps: [],
-          log: "",
-          error: "当前筛选下没有可校验的目标",
-        } satisfies RunResult;
-      }
-      const failed = results.filter((result) => !result.ok).length;
-      return {
-        ok: failed === 0,
-        action: "verify",
-        durationMs: results.reduce((sum, result) => sum + result.durationMs, 0),
-        steps: results.flatMap((result) => result.steps),
-        log: "",
-        error: failed > 0 ? `${failed} 个目标校验未通过` : undefined,
-      } satisfies RunResult;
-    });
+  const verifyAll = () => actions.verifyMany(filtered.filter((target) => target.state !== "missing" && target.points.length > 0).map((target) => target.id));
 
   return (
     <div className="page-stack">
@@ -154,7 +128,7 @@ export default function Targets() {
               busy={pendingId === target.id}
               onOpen={() => navigate(`/targets/${target.id}`)}
               onInstall={() => install(target)}
-              onVerify={() => void withPending(target.id, () => run("校验", () => actions.verify(target.id)))}
+              onVerify={() => void withPending(target.id, () => actions.verify(target.id))}
             />
           ))}
         </div>

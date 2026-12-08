@@ -18,7 +18,7 @@ type SourceFilter = "all" | "bundled" | "user";
 
 export default function Skills() {
   const store = useStore();
-  const { skills, targets, busy, skillRead, skillSave, skillToggle, skillCreate, skillDelete, run, actions } = store;
+  const { skills, targets, busy, skillRead, skillSave, skillToggle, skillCreate, skillDelete, actions } = store;
 
   const [query, setQuery] = useState("");
   const [source, setSource] = useState<SourceFilter>("all");
@@ -298,7 +298,7 @@ export default function Skills() {
                           size="sm"
                           variant="ghost"
                           loading={busy === "同步技能"}
-                          onClick={() => void run("同步技能", () => actions.skillSync(target.id))}
+                          onClick={() => void actions.skillSync(target.id)}
                         >
                           同步技能
                         </Button>

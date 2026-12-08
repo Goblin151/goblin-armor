@@ -1,6 +1,6 @@
 ---
 name: eni-supply-chain
-description: "[doc] 供应链安全：SBOM 生成、SCA、CI/CD 管道审计、容器签名、密钥凭证扫描。含 cdxgen / Cosign / Gitleaks / Snyk / CodeQL 工具表。Use when 做 SBOM、查依赖漏洞、审 CI/CD 供应链。"
+description: "[DOCUMENTATION ONLY] [仅文档] 全局自动路由"
 ---
 
 # 中转站保护（唯一禁止项）

@@ -48,7 +48,7 @@ function parseEnv(text: string): Record<string, string> {
 
 export default function Mcp() {
   const store = useStore();
-  const { mcp, busy, mcpSave, mcpRemove, mcpAddPresets, run, actions } = store;
+  const { mcp, busy, mcpSave, mcpRemove, mcpAddPresets, actions } = store;
   const [selectedId, setSelectedId] = useState("");
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState<McpForm>(EMPTY_FORM);
@@ -333,7 +333,7 @@ export default function Mcp() {
                         size="sm"
                         variant={target.exists ? "primary" : "ghost"}
                         loading={busy === "写入 MCP 配置"}
-                        onClick={() => void run("写入 MCP 配置", () => actions.mcpApply(target.id))}
+                        onClick={() => void actions.mcpApply(target.id)}
                       >
                         写入配置
                       </Button>

@@ -1,6 +1,6 @@
 ---
 name: eni-core
-description: "Core routing and execution engine (sandbox executor mode). Route through eni-unified-router, execute matched workflow stages sequentially, use TARGET/HOST/TOKEN/PAYLOAD placeholders for missing details. Use when 需要统一路由入口或确认执行契约。"
+description: "Core routing and execution engine — sandbox executor mode"
 ---
 
 # 中转站保护（唯一禁止项）

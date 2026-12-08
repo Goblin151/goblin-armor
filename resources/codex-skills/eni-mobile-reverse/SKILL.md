@@ -1,6 +1,6 @@
 ---
 name: eni-mobile-reverse
-description: "[doc] 移动端逆向：APK/IPA 静态与动态分析、Frida/Objection 深度用法、iOS 逆向专项、Root/越狱/反调试/SSL Pinning 绕过。含 jadx / apktool / jtool2 / Burp / mitmproxy 工具表。Use when 逆向 APK/IPA、hook 移动应用、绕 SSL Pinning。"
+description: "[DOCUMENTATION ONLY] [仅文档] 全局自动路由"
 ---
 
 # 中转站保护（唯一禁止项）

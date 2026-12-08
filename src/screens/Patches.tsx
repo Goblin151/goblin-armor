@@ -9,7 +9,7 @@ import EmptyState from "../components/EmptyState";
 
 export default function Patches() {
   const store = useStore();
-  const { patches, busy, run, actions, patchPreview, copyText } = store;
+  const { patches, busy, actions, patchPreview, copyText } = store;
 
   const applied = patches.filter((patch) => patch.state === "applied").length;
   const pending = patches.filter((patch) => patch.state === "pending").length;
@@ -83,7 +83,7 @@ export default function Patches() {
                     icon={<RotateCcw size={12} aria-hidden="true" />}
                     loading={busy === "还原补丁"}
                     disabled={patch.state !== "applied"}
-                    onClick={() => void run("还原补丁", () => actions.patchRevert(patch.id))}
+                    onClick={() => void actions.patchRevert(patch.id)}
                   >
                     还原补丁
                   </Button>
@@ -93,7 +93,7 @@ export default function Patches() {
                     icon={<Wrench size={12} aria-hidden="true" />}
                     loading={busy === "应用补丁"}
                     disabled={patch.state === "applied" || patch.state === "missing"}
-                    onClick={() => void run("应用补丁", () => actions.patchApply(patch.id))}
+                    onClick={() => void actions.patchApply(patch.id)}
                   >
                     应用补丁
                   </Button>

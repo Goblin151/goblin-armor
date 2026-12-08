@@ -105,7 +105,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 34px;
+  height: 38px;
   padding: 0 10px;
   border-radius: 9px;
   color: var(--text-1);
@@ -132,7 +132,7 @@
 }
 
 .rail-item.is-active {
-  background: var(--bg-3);
+  background: color-mix(in srgb, var(--accent) 9%, var(--bg-1));
   color: var(--text-0);
   border-color: var(--line);
   box-shadow: inset 2px 0 0 var(--accent);
@@ -204,7 +204,6 @@
 }
 
 .rail.is-collapsed .rail-brand-text,
-.rail.is-collapsed .rail-collapse,
 .rail.is-collapsed .rail-group-title,
 .rail.is-collapsed .rail-item-label,
 .rail.is-collapsed .rail-item-count,
@@ -212,9 +211,19 @@
   display: none;
 }
 
+.rail.is-collapsed .rail-brand:has(.rail-collapse) {
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rail.is-collapsed .rail-collapse {
+  margin-left: 0;
+}
+
 .rail.is-collapsed .rail-nav {
   padding: 10px 8px 12px;
-  overflow: visible;
+  overflow-y: auto;
+  overflow-x: hidden;
 }
 
 .rail.is-collapsed .rail-group + .rail-group {

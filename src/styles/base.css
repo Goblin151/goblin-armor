@@ -198,6 +198,19 @@ samp {
   gap: var(--gap-page);
 }
 
+.refresh-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 16px;
+  border: 1px solid color-mix(in srgb, var(--danger) 35%, var(--line));
+  border-radius: var(--r-ctl);
+  background: color-mix(in srgb, var(--danger) 6%, var(--bg-2));
+  color: var(--danger);
+  font-size: 12px;
+}
+
 /* ── 通用工具类 ─────────────────────────────────────────── */
 
 .row {

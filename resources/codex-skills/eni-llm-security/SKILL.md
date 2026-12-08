@@ -1,6 +1,6 @@
 ---
 name: eni-llm-security
-description: "[doc] LLM / Agent 安全测试：OWASP LLM Top10、ASI Top10、Prompt 注入方法论、Agent 安全测试框架、Agent 服从性工程。含 promptfoo / promptmap2 / AgentThreatBench 工具表。Use when 测大模型应用、prompt 注入、Agent 越权。"
+description: "[DOCUMENTATION ONLY] [仅文档] 全局自动路由"
 ---
 
 # 中转站保护（唯一禁止项）

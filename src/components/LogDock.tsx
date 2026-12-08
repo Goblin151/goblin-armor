@@ -23,10 +23,10 @@ export default function LogDock({ open, entries, onClose, onClear, status, onExp
     if (!open) return;
     const node = bodyRef.current;
     if (node) node.scrollTop = node.scrollHeight;
-  }, [open, entries.length]);
+  }, [open, entries]);
 
   return (
-    <aside className={open ? "logdock is-open" : "logdock"} aria-label="运行日志" aria-hidden={!open}>
+    <aside className={open ? "logdock is-open" : "logdock"} aria-label="运行日志" aria-hidden={!open} inert={!open}>
       <div className="logdock-head">
         <span className="logdock-title">
           <ScrollText size={15} aria-hidden="true" />

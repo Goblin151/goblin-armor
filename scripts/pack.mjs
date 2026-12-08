@@ -20,13 +20,18 @@ const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const [platform = process.platform === "win32" ? "win32" : process.platform, arch = "x64"] = process.argv.slice(2);
 
 const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
-const outDir = path.join(root, "release");
+// 每个版本单独一个输出目录，避免新版把旧包覆盖掉、事后分不清手上这个是什么版本
+const outDir = path.join(root, "release", (process.env.PLAIN_PACK === "1" ? "plain-v" : "v") + pkg.version);
 const appName = "哥布林破甲";
 
 process.env.ELECTRON_MIRROR = process.env.ELECTRON_MIRROR || "https://npmmirror.com/mirrors/electron/";
 process.env.npm_config_electron_mirror = process.env.ELECTRON_MIRROR;
 
 const { packager } = await import("@electron/packager");
+
+// PLAIN_PACK=1：不打图标、不改版本资源、不用 asar。
+// 用来排查「exe 一启动就 0x80000003」这类崩溃——变量只剩代码本身。
+const PLAIN = process.env.PLAIN_PACK === "1";
 
 if (!fs.existsSync(path.join(root, "dist", "index.html"))) {
   console.error("缺少 dist/index.html，先跑 npm run build");
@@ -40,13 +45,13 @@ const paths = await packager({
   platform,
   arch,
   overwrite: true,
-  asar: true,
+  asar: PLAIN ? false : true,
   prune: true,
   name: appName,
   appVersion: pkg.version,
   buildVersion: pkg.version,
   executableName: platform === "win32" ? appName : "goblin-v02",
-  icon: path.join(root, "build", platform === "win32" ? "icon.ico" : "icon.png"),
+  ...(PLAIN ? {} : { icon: path.join(root, "build", platform === "win32" ? "icon.ico" : "icon.png") }),
   // 逐个放，避免出现 resources/resources 这种多套一层的目录结构
   extraResource: [
     path.join(root, "resources", "prompts"),
@@ -90,7 +95,7 @@ const paths = await packager({
     /^\/release\/.*\.zip$/,
   ],
   appCopyright: "Goblin Armor Project",
-  win32metadata: { CompanyName: "Goblin Armor Project", FileDescription: "哥布林破甲 v0.2", ProductName: appName },
+  win32metadata: PLAIN ? undefined : { CompanyName: "Goblin Armor Project", FileDescription: appName + " v" + pkg.version, ProductName: appName },
   quiet: false,
 });
 
@@ -99,10 +104,37 @@ for (const dir of paths) {
   const zip = dir + ".zip";
   try {
     fs.rmSync(zip, { force: true });
-    execFileSync("zip", ["-qr", zip, path.basename(dir)], { cwd: path.dirname(dir) });
+    if (process.platform === "win32") {
+      // Windows 上没有 zip 命令，用系统自带压缩
+      execFileSync(
+        "powershell",
+        ["-NoProfile", "-Command", `Compress-Archive -LiteralPath '${dir}' -DestinationPath '${zip}' -Force`],
+        { stdio: "inherit" },
+      );
+    } else {
+      execFileSync("zip", ["-qr", zip, path.basename(dir)], { cwd: path.dirname(dir) });
+    }
     const mb = (fs.statSync(zip).size / 1024 / 1024).toFixed(1);
     console.log("压缩包：" + zip + " (" + mb + " MB)");
   } catch (e) {
-    console.warn("压缩失败（可手动 zip）：" + e.message);
+    console.warn("压缩失败（可手动压缩）：" + e.message);
   }
+}
+
+/*
+  路径长度警告。
+
+  实测：同一份 exe，放在 104 字符的深路径下启动即崩（0x80000003，崩在 Electron
+  初始化的代码段），复制到 34 字符的短路径就正常。Windows 的 260 字符限制 Electron
+  默认不开长路径支持，而它内部会拼 userData / 缓存 / asar 路径，叠加就超了。
+
+  所以产物不要留在 release/ 深层目录里直接跑，解压到 C:\ 或桌面。
+*/
+const sample = path.join(outDir, appName + "-" + platform + "-" + arch, (platform === "win32" ? appName : "goblin-v02") + ".exe");
+if (sample.length > 90) {
+  console.log("");
+  console.log("⚠ 产物路径偏长（" + sample.length + " 字符）：");
+  console.log("  " + sample);
+  console.log("  Electron 在长路径下可能一启动就崩（0x80000003），崩在初始化阶段、没有界面。");
+  console.log("  运行前请把整个目录复制到短路径，例如 C:\\" + appName + "\\ 或桌面。");
 }

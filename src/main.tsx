@@ -3,6 +3,9 @@ import { createRoot } from "react-dom/client";
 import App from "./App";
 import { StoreProvider } from "./store/store";
 import "./styles/index.css";
+import { version } from "../package.json";
+
+document.title = `哥布林破甲 v${version}`;
 
 const container = document.getElementById("root");
 if (!container) {

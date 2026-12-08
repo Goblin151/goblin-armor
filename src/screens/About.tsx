@@ -1,4 +1,5 @@
 import { BookOpen, Boxes, Cpu, Feather, FlaskConical, Layers, Package, ShieldCheck } from "lucide-react";
+import { version as packageVersion } from "../../package.json";
 import { useStore } from "../store/store";
 import { formatDateTime } from "../lib/format";
 import Badge from "../components/Badge";
@@ -24,8 +25,9 @@ const THANKS = [
 
 export default function About() {
   const { app } = useStore();
+  const version = app?.version ?? packageVersion;
   const info = [
-    { label: "版本", value: app?.version ?? "0.3.1" },
+    { label: "版本", value: version },
     { label: "代号", value: app?.codename ?? "Goblin Armor · Unified Kernel" },
     { label: "平台", value: `${app?.platform ?? "—"} / ${app?.arch ?? "—"}` },
     { label: "Electron", value: app?.electron ?? "—" },
@@ -40,7 +42,7 @@ export default function About() {
         <div className="about-copy">
           <div className="row wrap">
             <h1 className="about-title">哥布林破甲</h1>
-            <Badge tone="ok">v{app?.version ?? "0.3.0"}</Badge>
+            <Badge tone="ok">v{version}</Badge>
             {app?.demo ? <Badge tone="warn">演示数据</Badge> : <Badge tone="info">桌面端</Badge>}
           </div>
           <p className="about-codename">{app?.codename ?? "Goblin Armor · Unified Kernel"}</p>

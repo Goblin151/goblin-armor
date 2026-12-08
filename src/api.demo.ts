@@ -5,6 +5,7 @@
  * 但在 `npm run dev` 直接开浏览器、或做静态截图验收时，界面必须能独立跑起来，
  * 于是用同一份类型契约实现一套内存版实现（数据是本地夹具，不发任何网络请求）。
  */
+import { version as packageVersion } from "../package.json";
 import { DEMO_PROMPT_TEXT } from "./demo/prompt-texts";
 import { DEMO_SKILLS, DEMO_SKILL_TEXT } from "./demo/skill-demo";
 import type {
@@ -167,7 +168,7 @@ let PATCHES: PatchView[] = [
 
 const APP: AppInfo = {
   name: "哥布林破甲",
-  version: "0.3.0",
+  version: packageVersion,
   codename: "Goblin Armor · Unified Kernel",
   platform: "browser",
   arch: "demo",
