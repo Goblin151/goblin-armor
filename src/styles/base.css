@@ -42,7 +42,8 @@ body {
   margin: 0;
   font-family: var(--font-sans);
   font-size: var(--fs-14);
-  line-height: var(--lh-body);
+  line-height: var(--lh-ui);
+  letter-spacing: var(--tracking-ui);
   color: var(--text-0);
   background-color: var(--bg-0);
   background-image: radial-gradient(900px 520px at 8% -12%, color-mix(in srgb, var(--accent) 7%, transparent), transparent 62%);
@@ -111,8 +112,15 @@ img {
 code,
 kbd,
 pre,
-samp {
+samp,
+.mono {
   font-family: var(--font-mono);
+  font-variant-numeric: var(--font-num);
+}
+
+/* 计数 / 体积 / 字符数：等宽对齐，避免刷新时数字跳动 */
+.num {
+  font-variant-numeric: var(--font-num);
 }
 
 ::selection {
@@ -121,9 +129,14 @@ samp {
 }
 
 :focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--accent) 62%, white 12%);
-  outline-offset: 2px;
-  border-radius: 4px;
+  outline: var(--focus-w) solid var(--focus);
+  outline-offset: var(--focus-offset);
+  border-radius: var(--r-xs);
+}
+
+/* 鼠标点击不显示焦点环，键盘操作才显示（减少视觉噪音） */
+:where(a, button, [tabindex]):focus:not(:focus-visible) {
+  outline: none;
 }
 
 * {
@@ -317,7 +330,7 @@ samp {
 
 .section-label {
   font-size: var(--fs-11);
-  letter-spacing: .08em;
+  letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
   color: var(--text-2);
   font-weight: 600;
@@ -355,4 +368,21 @@ samp {
   :root {
     --page-pad: 20px;
   }
+}
+
+/* ── 排版纪律（2026-12-08）─────────────────────────────────
+   字号只用 tokens 里的 6 级；标题按级收紧字距；长段落比 UI 文本更松。
+   参考 Linear / Raycast 的做法：单一字族、克制的字号台阶、负字距只给标题。 */
+:where(h1, h2, h3, h4) {
+  letter-spacing: var(--tracking-title);
+  line-height: var(--lh-title);
+}
+
+:where(.detail-blurb, .hint-text, p) {
+  line-height: var(--lh-body);
+}
+
+/* 卡片标题与正文之间用 1.45 的行高，比 1.6 更像"界面"而不是"文章" */
+:where(.card-title, .row, .list-item) {
+  line-height: var(--lh-ui);
 }

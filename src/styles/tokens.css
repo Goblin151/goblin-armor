@@ -11,19 +11,28 @@
   --content-max: 1180px;
   --page-pad: 28px;
 
-  /* 字号阶 */
-  --fs-11: 11px;
-  --fs-12: 12px;
-  --fs-13: 13px;
-  --fs-14: 14px;
-  --fs-16: 16px;
-  --fs-20: 20px;
-  --fs-26: 26px;
-  --fs-34: 34px;
+  /* 字号阶：6 级（对齐 Linear / Raycast 的克制做法，只留必要台阶） */
+  --fs-11: 11px;   /* 角标 / 极弱信息 */
+  --fs-12: 12px;   /* 标签 / 表格头 */
+  --fs-13: 13px;   /* 次要正文 */
+  --fs-14: 14px;   /* 正文默认 */
+  --fs-15: 15px;   /* 长文正文（读起来比 14 松） */
+  --fs-16: 16px;   /* 小标题 */
+  --fs-20: 20px;   /* 区块标题 */
+  --fs-26: 26px;   /* 页面标题 */
+  --fs-34: 34px;   /* 大号数字 */
 
-  /* 行高 */
-  --lh-body: 1.6;
+  /* 行高：按用途分，不统一 1.6（标题更需要压紧） */
+  --lh-tight: 1.2;
   --lh-title: 1.25;
+  --lh-ui: 1.45;
+  --lh-body: 1.6;
+
+  /* 字距：UI 文本轻微收紧，大标题更紧；数字用等宽 */
+  --tracking-ui: -0.006em;
+  --tracking-title: -0.018em;
+  --tracking-caps: 0.04em;
+  --font-num: tabular-nums;
 
   /* 间距（4 的倍数） */
   --sp-1: 4px;
@@ -35,14 +44,35 @@
   --sp-8: 32px;
   --sp-10: 40px;
 
-  /* 圆角 */
+  /* 圆角：6 / 8 / 10 / 14 / 18 + pill，chrome 集中在 6–10 */
+  --r-xs: 6px;
+  --r-sm: 8px;
+  --r-md: 10px;
   --r-card: 14px;
+  --r-lg: 18px;
   --r-ctl: 8px;
   --r-pill: 999px;
 
-  /* 动效 */
+  /* 动效：三档时长 + 两条曲线，禁止各组件自造 */
+  --dur-fast: 120ms;
   --dur: 160ms;
+  --dur-slow: 240ms;
   --ease: cubic-bezier(.2, .8, .2, 1);
+  --ease-out: cubic-bezier(.16, 1, .3, 1);
+
+  /* 焦点环：键盘可见、鼠标不打扰 */
+  --focus-w: 2px;
+  --focus-offset: 2px;
+
+  /* 层级：统一 z 轴，禁止组件里写 9999 */
+  --z-base: 0;
+  --z-sticky: 10;
+  --z-rail: 20;
+  --z-topbar: 30;
+  --z-dropdown: 40;
+  --z-overlay: 50;
+  --z-modal: 60;
+  --z-toast: 70;
 
   /* 字体 */
   --font-sans: "Inter", "Noto Sans SC", "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
@@ -78,6 +108,20 @@
   --glow: 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent), 0 0 24px color-mix(in srgb, var(--accent) 18%, transparent);
   --overlay: rgba(4, 9, 7, .62);
   --hairline: rgba(255, 255, 255, .04);
+  --focus: color-mix(in srgb, var(--accent) 70%, white);
+
+  /* 语义层（Radix 12 阶思路）：组件只引用语义名，不直接写色值 */
+  --surface-app: var(--bg-0);
+  --surface-raised: var(--bg-1);
+  --surface-sunken: #0c0f10;
+  --surface-hover: var(--bg-2);
+  --surface-active: var(--bg-3);
+  --surface-selected: color-mix(in srgb, var(--accent) 14%, var(--bg-1));
+  --border-subtle: var(--line);
+  --border-strong: var(--line-strong);
+  --text-high: var(--text-0);
+  --text-mid: var(--text-1);
+  --text-low: var(--text-2);
 }
 
 :root[data-theme="light"] {
@@ -92,7 +136,8 @@
   --text-1: #3d534a;
   /* 弱化文本与状态色在浅底上按 4.5:1 下调过明度，其余色值遵循契约 */
   --text-2: #586e62;
-  --accent: var(--user-accent, #1f9d5c);
+  /* 浅底上 #1f9d5c 只有 3.2:1，压暗到 5.4:1 才够正文级对比 */
+  --accent: var(--user-accent, #147a46);
   --accent-ink: #ffffff;
   --accent-text: var(--accent);
   --amber: #7c5904;
@@ -105,10 +150,25 @@
   --glow: 0 0 0 1px color-mix(in srgb, var(--accent) 28%, transparent), 0 0 18px color-mix(in srgb, var(--accent) 12%, transparent);
   --overlay: rgba(12, 24, 18, .38);
   --hairline: rgba(16, 32, 24, .03);
+  --focus: color-mix(in srgb, var(--accent) 78%, black);
+
+  --surface-app: var(--bg-0);
+  --surface-raised: var(--bg-1);
+  --surface-sunken: #eaefec;
+  --surface-hover: var(--bg-3);
+  --surface-active: #e3ebe6;
+  --surface-selected: color-mix(in srgb, var(--accent) 10%, #ffffff);
+  --border-subtle: var(--line);
+  --border-strong: var(--line-strong);
+  --text-high: var(--text-0);
+  --text-mid: var(--text-1);
+  --text-low: var(--text-2);
 }
 
 :root[data-density="compact"] {
   --card-pad: 14px;
   --row-h: 32px;
   --gap-page: 14px;
+  --fs-13: 12.5px;
+  --lh-ui: 1.4;
 }
