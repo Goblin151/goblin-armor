@@ -1,6 +1,6 @@
-# 哥布林破甲 · 桌面主线（v4.4）
+# 哥布林破甲 · 桌面主线（desktop）
 
-> **分支定位**：`desktop-v4.4` 是当前**桌面版主线**，内容是便携壳的 `resources/` 与技能包合集。
+> **分支定位**：`desktop` 是当前**桌面版主线**（原 `desktop-v4.4`，2026-12-08 改名，内容未改），内容是便携壳的 `resources/` 与技能包合集。
 > 可安装的成品包在本仓库 **Releases**（`v0.0.x`，由 `main` 分支构建）；本分支不产出 exe/asar。
 > 需要可视化界面与新特性（手动定位、回读修复）请用 Releases；只需脚本与技能资源请直接取本分支。
 
@@ -33,7 +33,7 @@
 
 ## 和 `main`（v0.3.0）的差别
 
-| 维度 | 这个分支（v4.4 桌面版） | `main`（v0.3.0 重写版） |
+| 维度 | 这个分支（desktop，原 v4.4） | `main`（v0.3.0 重写版） |
 |---|---|---|
 | 形态 | 便携目录，双击 exe | 源码工程，`npm install && npm run build` |
 | 注入本体 | 8 个 PowerShell 脚本 + `dsh-purge` 插件 | 同上（9 个，多了 opencode） |
@@ -81,7 +81,7 @@ skills-collection/
 
 ```bash
 git checkout main            # v0.3.0 源码工程
-git checkout desktop-v4.4    # 这个分支
+git checkout desktop          # 这个分支（原 desktop-v4.4）
 ```
 
 ## 备忘
