@@ -1,7 +1,7 @@
 {
   "name": "goblin-armor-v02",
   "productName": "哥布林破甲",
-  "version": "0.5.1",
+  "version": "0.5.3",
   "private": true,
   "description": "哥布林破甲 v0.3 · 本机 AI 客户端指令层注入与破甲工具箱",
   "author": "Goblin Armor Project",
@@ -21,16 +21,15 @@
     "pack:mac": "node scripts/pack.mjs darwin arm64",
     "assets:ico": "node scripts/make-ico.mjs"
   },
-  "dependencies": {},
   "devDependencies": {
-    "react": "^19.2.0",
-    "react-dom": "^19.2.0",
-    "lucide-react": "^0.469.0",
     "@electron/packager": "^18.3.6",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^4.3.4",
-    "electron": "^33.3.1",
+    "electron": "^44.9.1",
+    "lucide-react": "^0.469.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
     "typescript": "^5.7.3",
     "vite": "^6.0.11"
   }
