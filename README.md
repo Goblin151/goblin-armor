@@ -8,6 +8,19 @@
 | **深度补丁** | **技能库** |
 | ![patches](docs/screenshots/patches.png) | ![skills](docs/screenshots/skills.png) |
 
+## 下载
+
+**只从 Releases 取安装包**，且只用带附件的最新版：
+
+| 版本 | 平台 | 附件 |
+|---|---|---|
+| [v0.5.3](https://github.com/Goblin151/goblin-armor/releases/tag/v0.5.3) | Windows x64 / Linux x64 | 便携版 zip，解压即用 |
+
+> 历史上曾有一批**零附件**的 release（v0.3.1–v0.5.0），点进去拿不到包。它们已于 2026-12-08 清理，
+> 说明正文存档在 [docs/REMOVED-RELEASES.md](docs/REMOVED-RELEASES.md)。版本与发布规范见
+> [docs/VERSIONING.md](docs/VERSIONING.md)：**无二进制不发 release**。
+
+
 ## v0.3.1 优化了什么
 
 实际在 DSH 里跑的那套破甲配置已经固化进包，替换掉 0.3.0 随包的旧载荷。
