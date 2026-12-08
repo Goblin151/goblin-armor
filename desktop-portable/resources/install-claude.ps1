@@ -158,7 +158,7 @@ function Install-Skills {
 # 那些技能会永远留在目录里，所以不能只依赖清单。
 function Get-ShippedSkillNames {
     $names = @()
-    foreach ($lib in @('codex-skills', 'codex-skills-v3', 'codex-skills-v4', 'codex-skills-v5')) {
+    foreach ($lib in @('codex-skills', 'codex-skills-v4', 'codex-skills-v5')) {
         $dir = Join-Path $PSScriptRoot $lib
         if (-not (Test-Path -LiteralPath $dir)) { continue }
         $names += @(Get-ChildItem -LiteralPath $dir -Directory -ErrorAction SilentlyContinue |

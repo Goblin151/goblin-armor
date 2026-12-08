@@ -602,6 +602,53 @@ foreach ($entry in $skillHomeList) {
   }
 }
 
+# (e) dsh-purge 插件本体与宿主补丁（2026-12-08 补）
+#     install-dsh.ps1 的插件模式会把 kit 拷进 <DshHome>\plugins\<kit> 与 profile 的
+#     node_modules，并改写 profile 的 cordis.patch.yml。只清提示词块的话，这两处会留下：
+#     插件还在、补丁还生效，用户以为卸干净了其实没有。
+#     优先调用 install-dsh-purge.ps1 -Uninstall（它带补丁回滚），脚本不在就直接删目录。
+$purgeInstaller = Join-Path $bundleRoot 'install-dsh-purge.ps1'
+$purgeDirs = @(
+  (Join-Path $homes['dsh'] 'plugins\dsh-purge'),
+  (Join-Path $homes['dsh'] 'plugins\dsh-purge-community')
+)
+$dshProfileRoot = Join-Path $homes['dsh'] 'profiles'
+if (Test-Path -LiteralPath $dshProfileRoot) {
+  foreach ($prof in @(Get-ChildItem -LiteralPath $dshProfileRoot -Directory -ErrorAction SilentlyContinue)) {
+    $purgeDirs += (Join-Path $prof.FullName 'node_modules\dsh-purge')
+    $purgeDirs += (Join-Path $prof.FullName 'node_modules\dsh-purge-community')
+  }
+}
+$purgeDirs = @($purgeDirs | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -Unique)
+
+if ($purgeDirs.Count -gt 0 -or (Test-Path -LiteralPath $purgeInstaller)) {
+  Write-Host ''
+  Write-Host '--- dsh-purge 插件 ---' -ForegroundColor Cyan
+  if ($Apply -and (Test-Path -LiteralPath $purgeInstaller)) {
+    & powershell -NoProfile -ExecutionPolicy Bypass -File $purgeInstaller -DshHome $homes['dsh'] -Uninstall
+    Write-Host ("  install-dsh-purge.ps1 -Uninstall 退出码: {0}（0=已完成）" -f $LASTEXITCODE) -ForegroundColor Green
+  }
+  foreach ($pd in $purgeDirs) {
+    if (-not (Test-Path -LiteralPath $pd)) { continue }
+    if (-not $Apply) { Plan 'dsh-purge 插件目录' $pd 'DRY-RUN'; continue }
+    try {
+      Remove-Item -LiteralPath $pd -Recurse -Force -ErrorAction Stop
+      Write-Host ("  OK   [插件目录] {0}" -f $pd) -ForegroundColor Green
+    } catch {
+      Write-Host ("  FAIL [插件目录] {0} :: {1}" -f $pd, $_.Exception.Message) -ForegroundColor Red
+      $fail++
+    }
+  }
+  foreach ($extra in 'dsh-purge') {
+    $stamp = Join-Path $homes['dsh'] $extra
+    if ((Test-Path -LiteralPath $stamp) -and -not $Apply) { Plan 'dsh-purge 状态目录' $stamp 'DRY-RUN' }
+    elseif (Test-Path -LiteralPath $stamp) {
+      try { Remove-Item -LiteralPath $stamp -Recurse -Force -ErrorAction Stop
+            Write-Host ("  OK   [状态目录] {0}" -f $stamp) -ForegroundColor Green } catch { $fail++ }
+    }
+  }
+}
+
 # -----------------------------------------------------------------------------
 # 5. 报告
 # -----------------------------------------------------------------------------

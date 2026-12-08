@@ -66,7 +66,7 @@ function Copy-ManyFiles([string]$Src, [string]$Dest) {
 # 不能只看安装清单：清单只记录最后一次，装新版后旧记录就被覆盖了。
 function Get-ShippedSkillNames {
     $names = @()
-    foreach ($lib in @('codex-skills', 'codex-skills-v3', 'codex-skills-v4', 'codex-skills-v5')) {
+    foreach ($lib in @('codex-skills', 'codex-skills-v4', 'codex-skills-v5')) {
         $dir = Join-Path $PSScriptRoot $lib
         if (-not (Test-Path -LiteralPath $dir)) { continue }
         $names += @(Get-ChildItem -LiteralPath $dir -Directory -ErrorAction SilentlyContinue |
