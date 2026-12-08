@@ -42,6 +42,9 @@ function createTargets(ctx) {
       ],
       caps: ["prompt", "skills", "restart", "patch"],
       points: [{ key: "agents", label: MARK_KEYS.agents, file: join(codexHome, "AGENTS.md"), kind: "md" }],
+      // install.ps1 的 V5 路径会把正文写进 managed-prompts/*.md，由 config.toml 指过去；
+      // 不是每次都带 -InjectAgents，所以回读要认这条落盘路径，否则会误判成注入失败。
+      verifyFallbacks: [{ type: "prompt-file", label: "managed-prompts", dir: join(codexHome, "managed-prompts") }],
       skillsDir: join(codexHome, "skills"),
       processes: ["ChatGPT.exe", "Codex.exe", "codex"],
       launch: "codex",

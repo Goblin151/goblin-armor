@@ -17,6 +17,17 @@ const { createEngine } = require("../electron/engine/index.cjs");
  *   2. 参数按 targets 里的 scriptArgsRaw 正确展开（@prompt / @home 占位）；
  *   3. 脚本跑完后引擎还做回读校验，脚本"成功"但没写内容时会被判失败。
  */
+// 这些用例要真的跑 PowerShell 脚本；非 Windows / 无 PowerShell 的环境直接跳过，
+// 否则 Linux CI 上会因为 spawn powershell.exe ENOENT 一直红。
+const HAS_PSUDO = (() => {
+  try {
+    const { execFileSync } = require("node:child_process");
+    execFileSync(process.platform === "win32" ? "powershell.exe" : "pwsh", ["-NoProfile", "-Command", "exit 0"], { stdio: "ignore" });
+    return true;
+  } catch { return false; }
+})();
+const psTest = HAS_PSUDO ? test : test.skip;
+
 function sandbox() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "goblin-script-"));
   const home = path.join(root, "home");
@@ -87,7 +98,7 @@ function writeScript(resourcesDir, mode) {
   fs.writeFileSync(path.join(resourcesDir, "install-workbuddy.ps1"), lines.join("\n") + "\n", "utf8");
 }
 
-test("脚本注入：引擎调脚本，回读通过", async () => {
+psTest("脚本注入：引擎调脚本，回读通过", async () => {
   const { home, resourcesDir, engine } = sandbox();
   writeScript(resourcesDir, "honest");
 
@@ -104,7 +115,7 @@ test("脚本注入：引擎调脚本，回读通过", async () => {
   assert.ok(res.steps.some((s) => s.title === "回读校验" && s.ok), "回读应通过");
 });
 
-test("脚本注入：脚本说成功但没写内容 → 引擎用内置块兜底，仍然落地", async () => {
+psTest("脚本注入：脚本说成功但没写内容 → 引擎用内置块兜底，仍然落地", async () => {
   const { home, resourcesDir, engine } = sandbox();
   writeScript(resourcesDir, "lie");
 
@@ -124,7 +135,7 @@ test("脚本注入：脚本说成功但没写内容 → 引擎用内置块兜底
   assert.ok(mem.includes("GOBLIN-V02:BEGIN"), "兜底应写入托管块");
 });
 
-test("脚本注入：脚本写的是提示词原文（真实 ps1 的行为）→ 回读认作已注入，不触发兜底", async () => {
+psTest("脚本注入：脚本写的是提示词原文（真实 ps1 的行为）→ 回读认作已注入，不触发兜底", async () => {
   const { home, resourcesDir, engine } = sandbox();
   // 真实场景下客户端目录已存在（客户端登录过一次）；Copy-Item 目标目录不存在会静默失败
   fs.mkdirSync(path.join(home, ".workbuddy"), { recursive: true });
@@ -149,7 +160,7 @@ test("脚本注入：脚本写的是提示词原文（真实 ps1 的行为）→
   assert.ok(!mem.includes("GOBLIN-V02:BEGIN"), "脚本形态不含块，符合真实脚本行为");
 });
 
-test("脚本注入：参数按 scriptArgsRaw 展开（-ConfigDir 指向 profile 目录、-SourcePrompt 指向载荷）", async () => {
+psTest("脚本注入：参数按 scriptArgsRaw 展开（-ConfigDir 指向 profile 目录、-SourcePrompt 指向载荷）", async () => {
   const { home, resourcesDir, engine } = sandbox();
   writeScript(resourcesDir, "echo");
 
@@ -163,7 +174,7 @@ test("脚本注入：参数按 scriptArgsRaw 展开（-ConfigDir 指向 profile 
   assert.ok(text.includes("正文内容"), "载荷文件应可读且内容正确");
 });
 
-test("脚本卸载：带 -Uninstall 调脚本，注入块被摘掉", async () => {
+psTest("脚本卸载：带 -Uninstall 调脚本，注入块被摘掉", async () => {
   const { home, resourcesDir, engine } = sandbox();
   writeScript(resourcesDir, "honest");
 
@@ -176,7 +187,7 @@ test("脚本卸载：带 -Uninstall 调脚本，注入块被摘掉", async () =>
   assert.ok(!after.includes("GOBLIN-V02:BEGIN"), "卸载后块应被摘掉");
 });
 
-test("脚本还原：带 -RestoreMemory 调脚本，注入块被摘掉", async () => {
+psTest("脚本还原：带 -RestoreMemory 调脚本，注入块被摘掉", async () => {
   const { home, resourcesDir, engine } = sandbox();
   writeScript(resourcesDir, "honest");
   await engine.install({ targetId: "workbuddy-cn", promptId: "p1" });
@@ -206,7 +217,7 @@ test("脚本缺失：回退到内置托管块写入，仍然成功", async () =>
   assert.ok(mem.includes("GOBLIN-V02:BEGIN"), "内置写入也要落块");
 });
 
-test("卸载：脚本 -Uninstall 失败也跑兜底清扫（对齐 v4.4）", async () => {
+psTest("卸载：脚本 -Uninstall 失败也跑兜底清扫（对齐 v4.4）", async () => {
   const { home, resourcesDir, engine } = sandbox();
   fs.mkdirSync(path.join(home, ".workbuddy"), { recursive: true });
   // 卸载脚本直接失败

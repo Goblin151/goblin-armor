@@ -534,10 +534,21 @@ function createEngine(options) {
   }
 
   function verifySync(target, expectedHash, promptText) {
+    const points = Array.isArray(target.points) ? target.points : [];
+
+    /*
+      云端 / 手工目标（豆包这类）：本地根本没有可回读的文件，points 是空的。
+      旧逻辑 checked.length === 0 直接判 false，于是「没有注入点」被当成「注入失败」，
+      校验永远红。这里明确区分「不适用」与「失败」。
+    */
+    if (points.length === 0) {
+      return { found: true, checked: [], note: "无需本地回读", via: "not-applicable", skipped: true };
+    }
+
     const checked = [];
     let found = 0;
     let via = "block";
-    for (const point of target.points) {
+    for (const point of points) {
       const { text, block } = readPoint(target, point);
       if (text == null) continue;
       checked.push(point.file);
@@ -549,7 +560,40 @@ function createEngine(options) {
         via = "text";
       }
     }
-    return { found: checked.length > 0 && found === target.points.length, checked, note: found + "/" + target.points.length, via };
+    if (found === points.length) {
+      return { found: true, checked, note: found + "/" + points.length, via };
+    }
+
+    /*
+      脚本形态回读（Codex 这类）：新版 ps1 把正文写进 <CodexHome>/managed-prompts/*.md
+      再由 config.toml 指过去，AGENTS.md 只在 -InjectAgents 时才有块。
+      脚本已经成功、正文也确实落盘了，就不该判失败 —— 扫一遍脚本声明的位置。
+    */
+    for (const fb of target.verifyFallbacks || []) {
+      if (fb.type !== "prompt-file") continue;
+      let names = [];
+      try {
+        names = fs.readdirSync(fb.dir).filter((n) => /\.md$/i.test(n));
+      } catch {
+        continue;
+      }
+      for (const name of names) {
+        const file = path.join(fb.dir, name);
+        const text = f.readText(file);
+        if (!text) continue;
+        // 有正文就按正文比对；拿不到正文（还没装过 / 状态丢了）时按命名与签名判定，
+        // 只认脚本自己写的 codex-goblin-* 文件，避免把用户别的文件误判成已注入。
+        const matched = promptText
+          ? looksInjected(text, promptText)
+          : (/goblin/i.test(name) && text.length > 16 && /哥布林|GOBLIN/i.test(text));
+        if (matched) {
+          checked.push(file);
+          return { found: true, checked, note: "脚本落盘：" + name, via: "script-file" };
+        }
+      }
+    }
+
+    return { found: false, checked, note: found + "/" + points.length, via };
   }
 
   function finish(ok, action, targetId, started, steps, logText, error, verified) {
@@ -811,7 +855,13 @@ function createEngine(options) {
     const runLog = [];
     if (!target) return finish(false, "verify", targetId, started, steps, runLog, "未知目标：" + targetId);
     const inst = loadState().installs[targetId];
-    const v = verifySync(target, inst ? inst.hash : undefined);
+    // 脚本形态回读需要正文原文来比对；拿不到就只做块校验（不阻断）
+    let expectText = null;
+    try {
+      const promptId = (inst && inst.promptId) || loadState().lastPromptId || null;
+      if (promptId) expectText = prompts.read(promptId).text;
+    } catch {}
+    const v = verifySync(target, inst ? inst.hash : undefined, expectText);
     for (const p of target.points) {
       const { text, block } = readPoint(target, p);
       // 脚本路径安装时 state 里 hash 是 null（脚本自己写 hash），此时只校验块存在
@@ -820,7 +870,14 @@ function createEngine(options) {
       steps.push({ title: p.label, ok, detail: text == null ? "文件不存在" : block.found ? "块存在 · " + (block.meta.name || "") : "未发现注入块" });
       runLog.push((ok ? "[ok] " : "[miss] ") + p.label + (text == null ? " — 文件不存在" : ""));
     }
-    log(v.found ? "info" : "warn", targetId, "校验：" + (v.found ? "注入完整" : "未找到完整注入"));
+    if (v.skipped) {
+      steps.push({ title: "本地回读", ok: true, detail: "该目标为云端/手工记忆，本地无可回读文件" });
+      runLog.push("[skip] 本地回读 — 云端/手工目标");
+    } else if (v.via === "script-file") {
+      steps.push({ title: "脚本落盘回读", ok: true, detail: v.note });
+      runLog.push("[ok] 脚本落盘回读 — " + v.note);
+    }
+    log(v.found ? "info" : "warn", targetId, "校验：" + (v.found ? (v.skipped ? "无需本地回读" : "注入完整") : "未找到完整注入"));
     return finish(v.found, "verify", targetId, started, steps, runLog, v.found ? undefined : "未找到完整注入", v);
   }
 

@@ -1,5 +1,25 @@
 # 变更记录
 
+## 0.5.1 · 修复回读误判（2026-12-08）
+
+线上反馈：`codex 注入回读失败`、`doubao 校验失败：未找到完整注入`，界面报「脚本执行成功但回读未找到注入内容」。
+
+### 根因
+1. **云端/手工目标（豆包）被误判失败**：这类目标 `points` 为空数组，旧 `verifySync` 用
+   `checked.length > 0 && found === points.length` 判定，空数组永远为 false ——
+   「没有本地注入点」被当成「注入失败」，校验永远红。
+2. **Codex 脚本落盘路径没被回读覆盖**：`install.ps1` 的新路径把正文写进
+   `<CodexHome>/managed-prompts/*.md`，由 `config.toml` 指过去；AGENTS.md 里有没有块
+   取决于是否带 `-InjectAgents`。回读只认 AGENTS.md，于是脚本明明成功也报未命中。
+
+### 修复
+- `verifySync` 对空 `points` 返回「不适用」（`skipped: true`），不再算失败；
+- 新增 per-target `verifyFallbacks`：Codex 声明 `managed-prompts` 目录，
+  回读时按正文比对（拿不到正文时按 `codex-goblin-*` 命名 + 签名判定）；
+- `verify()` 现在会把已安装载荷的正文传给回读，比对更准；
+- 测试：`script-routing` 在无 PowerShell 的环境自动跳过；新增
+  `tests/verify-fallback.test.mjs` 覆盖上述两个回归。
+
 ## 0.5.0 · 对照寒霜破甲迭代（2026-12-06）
 
 对照 [aimeoa/hanshuang-codex](https://github.com/aimeoa/hanshuang-codex)（寒霜破甲免费版）做了两轮迭代。完整对比见 [docs/HANSHUANG-ITERATION.md](docs/HANSHUANG-ITERATION.md)。
