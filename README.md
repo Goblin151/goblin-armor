@@ -14,12 +14,15 @@
 
 | 版本 | 平台 | 附件 |
 |---|---|---|
-| [v0.5.3](https://github.com/Goblin151/goblin-armor/releases/tag/v0.5.3) | Windows x64 / Linux x64 | 便携版 zip，解压即用 |
+| [v0.0.1](https://github.com/Goblin151/goblin-armor/releases/tag/v0.0.1) | Windows x64 / Linux x64 | 便携版 zip，解压即用（Electron 44.9.1） |
 
-> 历史上曾有一批**零附件**的 release（v0.3.1–v0.5.0），点进去拿不到包。它们已于 2026-12-08 清理，
-> 说明正文存档在 [docs/REMOVED-RELEASES.md](docs/REMOVED-RELEASES.md)。版本与发布规范见
-> [docs/VERSIONING.md](docs/VERSIONING.md)：**无二进制不发 release**。
+### 版本说明
 
+版本号于 2026-12-08 **重置为从 `0.0.1` 顺序递增**。此前旧线（`v0.3.0`–`v0.5.3`）保留在
+Releases 里作为历史对照，不再标 Latest。对应关系：`v0.0.1` = 旧线 `v0.5.3`。
+
+- 版本规则、发布门槛、附件命名：[docs/VERSIONING.md](docs/VERSIONING.md)
+- 已删除的 14 个零附件 release（v0.3.1–v0.5.0）说明存档：[docs/REMOVED-RELEASES.md](docs/REMOVED-RELEASES.md)
 
 ## v0.3.1 优化了什么
 

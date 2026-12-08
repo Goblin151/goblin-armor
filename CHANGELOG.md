@@ -1,5 +1,25 @@
 # 变更记录
 
+## 0.0.1 · 新线首版（2026-12-08）
+
+版本编号重置为从 `0.0.1` 顺序递增，内容承接旧线 `v0.5.3`。
+
+### 内容
+- Electron **44.9.1**（Chromium 152.0.7977.167），OSV 已知公告 **0 条**
+- 回读修复：空注入点不再误判失败；Codex 认 `managed-prompts` 落盘路径
+- 目标注册表 8 个（已移除豆包），`contextIsolation: true` / `nodeIntegration: false`
+- 安装包：win32 167.3 MB / linux 133.5 MB
+
+### 与旧线的对应
+| 新线 | 等同旧线 |
+|---|---|
+| `v0.0.1` | `v0.5.3` |
+
+### 规则变更
+- 版本号**顺序递增不跳号**，见 [docs/VERSIONING.md](docs/VERSIONING.md)
+- **无二进制不发 release**；空 release 已清理 14 个，说明存档于
+  [docs/REMOVED-RELEASES.md](docs/REMOVED-RELEASES.md)
+
 ## 0.5.3 · 升级 Electron 44.9.1（2026-12-08）
 
 安全版本，未改任何功能逻辑。
