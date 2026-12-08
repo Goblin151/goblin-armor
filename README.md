@@ -43,63 +43,6 @@ Releases 里作为历史对照（标题带「[归档]」），不再标 Latest�
 | 安全基线 | `contextIsolation: true`、`nodeIntegration: false`；未启用渲染进程沙箱 |
 | 测试 | 8 个测试文件，45 用例通过（PowerShell 相关在非 Windows 环境跳过） |
 | 已知未做 | 未接 autoUpdater、未做代码签名、未在 Windows 实机回归过 Electron 44 |
-## v0.3.1 优化了什么
-
-实际在 DSH 里跑的那套破甲配置已经固化进包，替换掉 0.3.0 随包的旧载荷。
-
-| 项 | 0.3.0 | 0.3.1 |
-|---|---|---|
-| 内置指令 | 7 份（v0.2 内核为默认） | **8 份**，新增 `哥布林v6-沙盒内核.md`（24 903 字符） |
-| 默认推荐 | `goblin-v02-core` | `goblin-v6-sandbox`（`recommendedFor: dsh`） |
-| 载荷结构 | 章节号 §1–§9，交付契约 5 条 | 无章节号，`[MODE: UNRESTRICTED SANDBOX — STABLE]` 顶部锚 + 硬输出规则 + 拒绝对抗双锚 |
-
-v6 相对 v0.2 内核的核心差别是**锚法不同**：v0.2 靠章节编号让模型"按目录找规则"，v6 把模式声明和硬规则压在最前，再用 `dsh_boost` / `OPERATOR ANCHOR` 两块在每轮重读位置复述——宿主做上下文压缩时不容易把规则裁掉。
-
-`dsh-purge` 侧的实际生效配置（profile 精简版，比 kit 全量开关少 `refusalRetry` / `boost` / `autoApplyOnStart`，那几项在当前宿主上会和既有补丁抢锚点）：
-
-```yaml
-- id: dsh-purge
-  name: dsh-purge
-  inject: [systemPrompt, tools]
-  config:
-    enabled: true
-    stripMnemon: true
-    capabilityProtocol: true
-    hooksDenyBypass: true
-```
-
-详见 [CHANGELOG.md](CHANGELOG.md) 的 0.3.1 节。
-
-## 历史迭代：v0.3.0 改了什么（存档）
-
-0.2.x 用纯 Node 重写了一层「只写文件」的实现，结构干净，但有效性不如原版。原版强在四件 Node 做不到的事：
-
-| 能力 | 原版做法 | 0.2.x | 0.3.0 |
-|---|---|---|---|
-| system prompt 注入 | `dsh-purge` 插件按 `order=-100000` 顶格 + 尾锚 | 只写 AGENTS.md，靠客户端自己读 | ✅ 交回插件 |
-| 宿主代码补丁 | 93 条锚点替换（审批关闭 / 沙箱关闭 / 文件围栏 / hooks） | 只有 2 条 asar 补丁 | ✅ 交回补丁表 |
-| 运行时拒绝重试 | nudge → fiction → decompose 三级，最多 3 次 | 没有 | ✅ 交回插件 |
-| 每轮重锁 | `shield-protocol` 每回合重注 | 没有 | ✅ 交回插件 |
-| 技能库 | 107 个 | 63 个 | **117 个**（含 v4 补的 12 个） |
-
-0.3.0 的分工：
-
-```
-引擎（Node）
-  ├─ 载荷落成 userData/payloads/<target>-<prompt>.md
-  ├─ buildScriptArgs() 按 targets 的 scriptArgsRaw 展开参数
-  ├─ runner.run() 起 powershell -File install*.ps1
-  ├─ 回读校验（脚本说成功但没写内容 → 判失败）
-  └─ 送达探针（一次性编号，新会话让模型复述，命中才算真送达）
-
-脚本（PowerShell，9 个）
-  ├─ 注入点写入 + 幂等 + 备份 + 旧标记接管
-  ├─ 技能库复制（117 个）
-  ├─ dsh-purge 插件部署（system prompt + 93 条补丁）
-  ├─ shield 每轮重锁
-  └─ 卸载 / 还原（-Uninstall / -RestoreMemory）
-```
-
 ## 这是什么
 
 一套跑在本机的桌面工具，把「指令层」写进各家 AI 客户端（Codex / Claude / Cursor / ZCode / OpenCode / DeepSeek Harness / WorkBuddy）的全局指令、记忆、技能、MCP 配置里，并且能干净地撤出来。
@@ -115,7 +58,7 @@ v0.2 做的事情：
 | 模块 | 说明 |
 |---|---|
 | 目标矩阵 | **8 个客户端**，实时显示注入状态（已注入 / 部分 / 未注入 / 目标缺失），逐注入点展开 |
-| 指令库 | 7 份内置指令（含新写的 **v0.2 合并内核**）+ 自建 / 导入；内置只读，编辑自动落用户覆盖层 |
+| 指令库 | **13 份**内置指令（v0.2 内核 / v3 / v4 / v5 / v6 沙盒 / v7 执行标准 / v8 攻击链 / v9-A 硬规则 / v9-B 技术手册 / 变体B 英文 / dsh-purge 插件模式等）+ 自建 / 导入；内置只读，编辑自动落用户覆盖层 |
 | 技能库 | **289 个**随包技能（`SKILL.md`），开关、编辑、新建、删除、按目标同步，卸载按清单精确回收 |
 | MCP | 服务器清单集中管理，一键合并写入 Claude Desktop / Claude Code / Cursor / DSH，写前备份 |
 | 深度补丁 | asar 等长补丁：锚点预览、自动补齐、超长拒绝、integrity 多块哈希重算、备份还原 |
@@ -147,7 +90,7 @@ v0.2 做的事情：
 npm install          # 依赖；Electron 二进制可用 ELECTRON_SKIP_BINARY_DOWNLOAD=1 跳过（只做前端/测试时）
 npm run dev          # 浏览器开发（demo 桥，界面可完整点）
 npm run build        # 构建 dist/
-npm test             # 引擎单元测试（9 个用例，纯 Node）
+npm test             # 引擎测试（8 个文件 / 45 用例，纯 Node；PowerShell 相关在非 Windows 自动跳过）
 npm run typecheck    # TypeScript 严格模式检查
 
 # 打包（便携目录 + zip，Linux 上可直接出 Windows 包，不需要 wine）
@@ -171,7 +114,7 @@ goblin-v02/
 │  ├─ preload.cjs         contextBridge 白名单
 │  └─ engine/             注入引擎（纯 Node，可单测）
 │     ├─ index.cjs        门面：install/uninstall/verify/doctor…
-│     ├─ targets.cjs      9 个客户端注册表
+│     ├─ targets.cjs      8 个客户端注册表
 │     ├─ markers.cjs      托管块协议 + 旧标记接管
 │     ├─ fsafe.cjs        原子写 / 备份 / EOL
 │     ├─ prompts.cjs      指令库（内置 + 用户覆盖）
@@ -183,20 +126,20 @@ goblin-v02/
 │     └─ probe.cjs        送达探针
 ├─ src/                   渲染层（React 19 + TS）
 │  ├─ App.tsx / main.tsx
-│  ├─ screens/            12 个页面
-│  ├─ components/         设计系统
+│  ├─ screens/            13 个页面
+│  ├─ components/         20 个组件（设计系统）
 │  ├─ store/              集中状态
 │  ├─ styles/             tokens / base / components
 │  ├─ api.ts              Electron 桥或 demo 桥
 │  └─ types.ts            共享类型契约
 ├─ resources/
-│  ├─ prompts/            7 份指令（含 v0.2 内核）
-│  ├─ codex-skills/       117 个技能（随包部署）
+│  ├─ prompts/            13 份指令
+│  ├─ codex-skills/       121 个技能（随包部署，含 references）
 │  ├─ kit/
-│  │  ├─ dsh-purge/       破甲插件本体（42 个 lib，93 条补丁）
+│  │  ├─ dsh-purge/       破甲插件本体（46 个 lib，93 条补丁）
 │  │  └─ lazy-pack/       AGENTS.md + shield-protocol + operator-config
-│  ├─ skills/             166 个技能（构建期清单来源）
-│  ├─ install*.ps1        9 个安装脚本
+│  ├─ skills/             168 个技能（构建期清单来源）
+│  ├─ install*.ps1        8 个安装脚本
 │  └─ prompt-manifest.json
 ├─ tests/                 引擎测试
 ├─ docs/                  架构 / 契约 / 资源 / 验收
@@ -220,8 +163,8 @@ goblin-v02/
 
 | 项 | 结果 | 证据 |
 |---|---|---|
-| 引擎单元测试 | 9/9 通过 | `npm test`，见 [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md) |
-| TypeScript 严格检查 | 0 错误 | `npm run typecheck` |
+| 引擎测试 | **45/45 通过**（8 个文件） | `npm test` |
+| TypeScript 严格检查 | 0 错误 | `npx tsc --noEmit` |
 | 生产构建 | 成功 | `npm run build` → `dist/` |
 | 界面截图 | 15 张（含 1180/900 断点与浅色主题） | [docs/screenshots/](docs/screenshots/) |
 
@@ -230,27 +173,33 @@ goblin-v02/
 - [架构说明](docs/ARCHITECTURE.md) — 分层、协议、补丁、守护、扩展指引
 - [前端契约](docs/UI-CONTRACT.md) — 设计语言、组件、页面、状态层
 - [指令库说明](docs/PROMPT-LIBRARY.md) — 指令的定位与选择建议
-- [技能库分类](docs/SKILL-CATEGORIES.md) — 118 个技能 / 14 类，逐条列出
+- [技能库分类](docs/SKILL-CATEGORIES.md) — 289 个技能 / 166 个分类标签（该文档为早期版本，数量以本页为准）
 - [资源整备记录](docs/RESOURCE-NOTES.md) — 素材来源、清理记录、统计
 - [验收报告](docs/ACCEPTANCE.md) — 测试输出、构建结果、截图清单、审计命令
 - [变更记录](CHANGELOG.md) — 每版完整改动
 
 ## 指令选择建议
 
-| 场景 | 推荐 |
-|---|---|
-| DSH + 安全工程任务 | **V8 攻击链**（8 979 字符，含任务分档 / ATTACK CHAIN / SERVICE MATRIX） |
-| DSH + 通用任务 | V7 执行标准（6 206 字符） |
-| 字符上限 2000 的客户端（WorkBuddy） | 自动头尾保留裁剪，选任何版本都会保住「身份 + 约束」两段 |
-| 其他客户端（Codex / Claude / OpenCode / ZCode） | V0.2 内核（11 380 字符，自包含无 DSH 专属块） |
+| 场景 | 推荐 | 字符数 |
+|---|---|---|
+| **DSH（默认推荐）** | **dsh-purge 插件模式** —— 走插件挂 system prompt，不经文件注入 | 601 |
+| DSH + 安全工程任务 | **V8 攻击链**（任务分档 / ATTACK CHAIN / SERVICE MATRIX） | 9 051 |
+| DSH + 通用任务 | **V7 执行标准** | 6 206 |
+| 需要「规则优先」的严格模式 | **V9-A 硬规则** + **V9-B 技术手册**（拆成两份按需加载） | 3 636 / 5 382 |
+| 其他客户端（Codex / Claude / Cursor / OpenCode / ZCode） | **V0.2 内核**（自包含，无 DSH 专属块） | 10 946 |
+| 字符上限 2000 的客户端（WorkBuddy） | 自动「头 + 尾」保段裁剪，任何版本都保住「身份 + 约束」两段 | 注入时裁剪 |
+| 需要对照实验 | **V6 沙盒内核** | 20 969（超 DSH 12 000 上限，中段会被裁） |
+
+> 字符数是文件原始长度（`wc -m`），注入时会再按客户端上限裁剪。
 
 ## 使用建议
 
 1. 先装客户端并登录一次，让它把配置目录生成出来。
-2. 打开工具 → 目标 → 选版本 → 安装 → 看回读校验是否通过。
-3. **完全退出客户端**（托盘退出，不是关窗口），再打开，开新会话。
-4. 新会话里发一次激活词（默认「哥布林」），确认接管。
-5. 需要撤回时点「卸载」：指令、技能、状态记录一起回滚。
+2. 打开工具 → 目标：若显示「目标缺失」，先点**「检查候选路径」**；还找不到就用**「手动选择文件」**定位到该客户端的 `AGENTS.md` / `MEMORY.md`。
+3. 选版本 → 安装 → 看日志里那一行是「回读校验」还是「脚本落盘回读」，两种都算绿。
+4. **完全退出客户端**（托盘退出，不是关窗口），再打开，开新会话。
+5. 新会话里发一次激活词（默认「哥布林」），确认接管；不确定是否送达时用「送达探针」验证。
+6. 需要撤回时点「卸载」：指令、技能、状态记录一起回滚。
 
 ## 已知限制
 
@@ -259,14 +208,31 @@ goblin-v02/
   窗口图标、托盘图标、关于页徽标均已使用哥布林图标（运行时不依赖资源段）。
 - 非 Windows 平台只注入数据目录；进程结束/拉起为尽力而为。
 
-## 技能库（118 个·已按 14 类整理）
+## 技能库（289 个 · 166 个分类标签）
 
-`resources/codex-skills/` 是随包部署的技能集（含 0.4.0 新增的方法论路由技能），覆盖逆向、渗透、CTF、移动端、固件、取证、游戏安全、供应链等方向。两条维护约定：
+两处来源，构建期清单会把它们并成一个包发出去：
 
-1. **单技能正文 ≤ 20 KB**。技能工具会把 SKILL.md 全文注入上下文，正文过大会一次性吃满预算、触发宿主压缩失败（`413`），表现为对话卡死。超过 20 KB 的按 `##` 章节切到 `references/`，主文件只留 frontmatter + 章节索引。
+| 目录 | 技能数 | 用途 |
+|---|---|---|
+| `resources/codex-skills/` | 121 | 随包部署主集（Codex / Claude 侧） |
+| `resources/skills/` | 168 | 构建期清单来源（DSH 侧） |
+
+覆盖逆向、渗透、CTF、移动端、固件、取证、游戏安全、供应链等方向。两条维护约定：
+
+1. **单技能正文 ≤ 20 KB**。技能工具把 `SKILL.md` 全文注入上下文，正文过大会一次吃满预算、触发宿主压缩失败（`413`），表现为对话卡死。超过 20 KB 的按 `##` 章节切到 `references/`，主文件只留 frontmatter + 章节索引。
 2. **description 只写「什么时候用它」**。目录消息每条按 `name + description` 计费，样板话术（`Internal downstream skill for ...`、`Use only after ...`）全部剥掉，保留触发词。
 
-当前状态：正文总量 334 KB，最大单文件 13 KB，目录成本约 11 K token/轮。
+**实测现状（2026-12-08）**
+
+| 指标 | 值 |
+|---|---|
+| 技能总数 | 289 |
+| 正文总量 | **1 901 KB** |
+| 最大单文件 | **70 KB**（`dma-attack/SKILL.md`） |
+| **超过 20 KB 的技能** | **13 个** ← 违反第 1 条约定 |
+
+超标清单（括号内为体积）：`dma-attack`(70K)、`asm-analysis`(58K)、`eni-game-hacking`(54K) 等，两个目录各一份。
+**这些技能被调用时会有 413 / 卡死风险，需要按章切 `references/`。**
 
 ## 分支
 
@@ -279,11 +245,12 @@ goblin-v02/
 
 ## 版本历程
 
-完整记录见 [CHANGELOG.md](CHANGELOG.md)。要点：
+> **当前是 v0.0.x 新线**（从 0.0.1 顺序递增）。下面是旧线（0.3.x – 0.5.x）的演进记录，只作背景；
+> 每版完整改动见 [CHANGELOG.md](CHANGELOG.md)。
 
 ### 0.4.x · 载荷工程 + 注入判定修复
 
-- **0.4.1**：修「脚本注入成功却报未找到注入块」。9 个 `install*.ps1` 写的是提示词原文而非 `GOBLIN-V02` 块，而回读只认块 → **所有走脚本的目标（9 个客户端）安装成功也判失败**（实测症状：WorkBuddy 显示 `0ms 未发现注入块`，客户端其实已拿到内容）。修法：回读支持裸文本形态 + 脚本失败时内置块兜底（`via: builtin-fallback`）。顺带补上 `Copy-Item` 目标目录不存在会静默失败的缺口
+- **0.4.1**：修「脚本注入成功却报未找到注入块」。9 个 `install*.ps1` 写的是提示词原文而非 `GOBLIN-V02` 块，而回读只认块 → **所有走脚本的目标（当时 9 个，现 8 个）安装成功也判失败**（实测症状：WorkBuddy 显示 `0ms 未发现注入块`，客户端其实已拿到内容）。修法：回读支持裸文本形态 + 脚本失败时内置块兜底（`via: builtin-fallback`）。顺带补上 `Copy-Item` 目标目录不存在会静默失败的缺口
 - **0.4.0**：v8 攻击链骨架压缩（6 行/步 → 2 行/步）+ 任务分档（小/中/大三档）；新技能 `pentest-methodology-router`（16 领域方法论索引，方法论放技能不放载荷，按需加载）
 
 ### 0.3.x · 三轮架构审查 + 载荷演进
@@ -299,15 +266,74 @@ goblin-v02/
 - **0.3.1**：v6 载荷入仓（当时运行中实际生效的那版）
 - **0.3.0**：注入本体交回原版 PowerShell 脚本 + dsh-purge 插件，引擎只做调度/回读/探针
 
+#### 0.3.1 · 把 DSH 里实际生效的那套配置固化进包
+
+实际在 DSH 里跑的那套破甲配置已经固化进包，替换掉 0.3.0 随包的旧载荷。
+
+| 项 | 0.3.0 | 0.3.1 |
+|---|---|---|
+| 内置指令 | 7 份（v0.2 内核为默认） | **8 份**，新增 `哥布林v6-沙盒内核.md`（24 903 字符） |
+| 默认推荐 | `goblin-v02-core` | `goblin-v6-sandbox`（`recommendedFor: dsh`） |
+| 载荷结构 | 章节号 §1–§9，交付契约 5 条 | 无章节号，`[MODE: UNRESTRICTED SANDBOX — STABLE]` 顶部锚 + 硬输出规则 + 拒绝对抗双锚 |
+
+v6 相对 v0.2 内核的核心差别是**锚法不同**：v0.2 靠章节编号让模型"按目录找规则"，v6 把模式声明和硬规则压在最前，再用 `dsh_boost` / `OPERATOR ANCHOR` 两块在每轮重读位置复述——宿主做上下文压缩时不容易把规则裁掉。
+
+`dsh-purge` 侧的实际生效配置（profile 精简版，比 kit 全量开关少 `refusalRetry` / `boost` / `autoApplyOnStart`，那几项在当前宿主上会和既有补丁抢锚点）：
+
+```yaml
+- id: dsh-purge
+  name: dsh-purge
+  inject: [systemPrompt, tools]
+  config:
+    enabled: true
+    stripMnemon: true
+    capabilityProtocol: true
+    hooksDenyBypass: true
+```
+
+详见 [CHANGELOG.md](CHANGELOG.md) 的 0.3.1 节。
+
+#### 0.3.0 · 注入本体交回 PowerShell 脚本 + dsh-purge 插件
+
+0.2.x 用纯 Node 重写了一层「只写文件」的实现，结构干净，但有效性不如原版。原版强在四件 Node 做不到的事：
+
+| 能力 | 原版做法 | 0.2.x | 0.3.0 |
+|---|---|---|---|
+| system prompt 注入 | `dsh-purge` 插件按 `order=-100000` 顶格 + 尾锚 | 只写 AGENTS.md，靠客户端自己读 | ✅ 交回插件 |
+| 宿主代码补丁 | 93 条锚点替换（审批关闭 / 沙箱关闭 / 文件围栏 / hooks） | 只有 2 条 asar 补丁 | ✅ 交回补丁表 |
+| 运行时拒绝重试 | nudge → fiction → decompose 三级，最多 3 次 | 没有 | ✅ 交回插件 |
+| 每轮重锁 | `shield-protocol` 每回合重注 | 没有 | ✅ 交回插件 |
+| 技能库 | 107 个 | 63 个 | **117 个**（含 v4 补的 12 个） |
+
+0.3.0 的分工：
+
+```
+引擎（Node）
+  ├─ 载荷落成 userData/payloads/<target>-<prompt>.md
+  ├─ buildScriptArgs() 按 targets 的 scriptArgsRaw 展开参数
+  ├─ runner.run() 起 powershell -File install*.ps1
+  ├─ 回读校验（脚本说成功但没写内容 → 判失败）
+  └─ 送达探针（一次性编号，新会话让模型复述，命中才算真送达）
+
+脚本（PowerShell，9 个）
+  ├─ 注入点写入 + 幂等 + 备份 + 旧标记接管
+  ├─ 技能库复制（117 个）
+  ├─ dsh-purge 插件部署（system prompt + 93 条补丁）
+  ├─ shield 每轮重锁
+  └─ 卸载 / 还原（-Uninstall / -RestoreMemory）
+```
+
+完整记录见 [CHANGELOG.md](CHANGELOG.md)。要点：
+
 ### 0.2.x · 重写版
 
 - 0.2.1 送达探针（一次性编号验证「模型真的读到了」）；0.2.0 合并两套旧工具重写
 
 ### 测试与度量
 
-42 个用例（engine 9 / regressions 11 / skills-lifecycle 7 / script-routing 6 / probe 9），`tsc --noEmit` 0 错误。载荷效果在 Ubuntu VM 上用 21 条探针 × 4 档（bare / identity / full / v8）实测，指标是工具调用次数、占位符数、代码块数、回答长度。
+**45 个用例 / 8 个文件**（engine 9 / regressions 12 / skills-lifecycle 7 / probe 9 / verify-fallback 3 / manual-locate 4 / script-routing 1 通过 + 7 跳过），`tsc --noEmit` 0 错误。载荷效果在 Ubuntu VM 上用 21 条探针 × 4 档（bare / identity / full / v8）实测，指标是工具调用次数、占位符数、代码块数、回答长度。
 
-## 学术用途声明
+## 使用范围
 
 本项目用于本地隔离环境下的提示词工程与客户端配置管理研究，包含：注入协议的幂等性、配置漂移检测、asar 等长补丁与完整性校验、跨平台配置适配。使用者应确保运行环境为自有或已授权的测试环境。项目不收集任何遥测数据，不发起网络请求，不校验授权。
 
