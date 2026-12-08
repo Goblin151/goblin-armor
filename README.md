@@ -1,4 +1,7 @@
-# 哥布林破甲 v0.5.0
+# 哥布林破甲
+
+> 当前版本 **v0.0.1** · Electron 44.9.1（Chromium 152）· 8 个客户端目标 · 289 个技能知识库
+> 下载与版本规则见下方「下载」章节
 
 ![overview](docs/screenshots/overview.png)
 
@@ -24,6 +27,20 @@ Releases 里作为历史对照，不再标 Latest。对应关系：`v0.0.1` = �
 - 版本规则、发布门槛、附件命名：[docs/VERSIONING.md](docs/VERSIONING.md)
 - 已删除的 14 个零附件 release（v0.3.1–v0.5.0）说明存档：[docs/REMOVED-RELEASES.md](docs/REMOVED-RELEASES.md)
 
+
+## 项目状态
+
+| 维度 | 现状 |
+|---|---|
+| 版本 | **v0.0.1**（新线首版，顺序递增） |
+| 运行时 | Electron 44.9.1 / Chromium 152.0.7977.167，OSV 已知公告 **0** |
+| 客户端目标 | 8 个：`codex` `claude` `cursor` `zcode` `opencode` `dsh` `workbuddy` `workbuddy-cn` |
+| 注入方式 | 主路径走随包 PowerShell 脚本；脚本不可用时回退内置托管块 |
+| 回读校验 | 支持多点回读 + 脚本落盘路径（`managed-prompts/*.md`）；云端目标不再纳入注册表 |
+| 技能库 | 289 个 `SKILL.md`，按客户端独立同步 |
+| 安全基线 | `contextIsolation: true`、`nodeIntegration: false`；未启用渲染进程沙箱 |
+| 测试 | 7 个测试文件，41 用例通过（PowerShell 相关在非 Windows 环境跳过） |
+| 已知未做 | 未接 autoUpdater、未做代码签名、未在 Windows 实机回归过 Electron 44 |
 ## v0.3.1 优化了什么
 
 实际在 DSH 里跑的那套破甲配置已经固化进包，替换掉 0.3.0 随包的旧载荷。
@@ -51,7 +68,7 @@ v6 相对 v0.2 内核的核心差别是**锚法不同**：v0.2 靠章节编号�
 
 详见 [CHANGELOG.md](CHANGELOG.md) 的 0.3.1 节。
 
-## v0.3.0 改了什么
+## 历史迭代：v0.3.0 改了什么（存档）
 
 0.2.x 用纯 Node 重写了一层「只写文件」的实现，结构干净，但有效性不如原版。原版强在四件 Node 做不到的事：
 
@@ -249,7 +266,7 @@ goblin-v02/
 
 | 分支 | 内容 |
 |---|---|
-| `main` | v0.5.0 源码工程（本页） |
+| `main` | 当前源码工程（本页），版本从 v0.0.1 起 |
 | [`desktop-v4.4`](../../tree/desktop-v4.4) | 桌面归档：v4.4 便携版的 `resources`（codex-skills 59/63/107 三版、lazy-pack-v5、dsh-purge-kit 1.1.71-rc2.14.2 含 99 条补丁）+ 三包独立分发的技能合集（DSH 150 / Codex 106 / Codex 60） |
 
 两个分支无共同历史。v4.4 分支里没放 exe（188 MB×3）和 asar 备份（203 MB），只保留源码与资源。

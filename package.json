@@ -3,7 +3,7 @@
   "productName": "哥布林破甲",
   "version": "0.0.1",
   "private": true,
-  "description": "哥布林破甲 v0.3 · 本机 AI 客户端指令层注入与破甲工具箱",
+  "description": "哥布林破甲 · 本机 AI 客户端指令层注入与破甲工具箱（Electron 44 / 8 个客户端目标 / 289 个技能）",
   "author": "Goblin Armor Project",
   "license": "UNLICENSED",
   "type": "module",
