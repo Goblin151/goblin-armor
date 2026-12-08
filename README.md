@@ -1,4 +1,17 @@
-# 桌面版归档（v4.4 便携版 + 技能包合集）
+# 哥布林破甲 · 桌面主线（v4.4）
+
+> **分支定位**：`desktop-v4.4` 是当前**桌面版主线**，内容是便携壳的 `resources/` 与技能包合集。
+> 可安装的成品包在本仓库 **Releases**（`v0.0.x`，由 `main` 分支构建）；本分支不产出 exe/asar。
+> 需要可视化界面与新特性（手动定位、回读修复）请用 Releases；只需脚本与技能资源请直接取本分支。
+
+## 目录
+
+| 目录 | 内容 |
+|---|---|
+| `desktop-portable/` | 便携版 Electron 壳的 `resources`（9 个 `install-*.ps1`、`dsh-purge-kit` 112 文件、`dsh-purge-plugin.md`、提示词、技能集）与启动/卸载脚本 |
+| `skills-collection/` | 三包独立分发技能合集（DSH 150 / Codex v5 106 / Codex 60） |
+
+---
 
 这个分支放的是 `main`（v0.3.0 重写版）之前在桌面上实际使用的两套东西，保留原样，方便对照与回取。
 
