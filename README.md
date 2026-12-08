@@ -1,6 +1,7 @@
 # 哥布林破甲
 
-> 当前版本 **v0.0.1** · Electron 44.9.1（Chromium 152）· 8 个客户端目标 · 289 个技能知识库
+> 当前版本 **v0.0.2** · Electron 44.9.1（Chromium 152）· 8 个客户端目标 · 289 个技能知识库
+> 支持手动定位：客户端装在非常规位置也能找到
 > 下载与版本规则见下方「下载」章节
 
 ![overview](docs/screenshots/overview.png)
@@ -17,12 +18,12 @@
 
 | 版本 | 平台 | 附件 |
 |---|---|---|
-| [v0.0.1](https://github.com/Goblin151/goblin-armor/releases/tag/v0.0.1) | Windows x64 / Linux x64 | 便携版 zip，解压即用（Electron 44.9.1） |
+| [v0.0.2](https://github.com/Goblin151/goblin-armor/releases/tag/v0.0.2) | Windows x64 / Linux x64 | 便携版 zip，解压即用（Electron 44.9.1） |
 
 ### 版本说明
 
 版本号于 2026-12-08 **重置为从 `0.0.1` 顺序递增**。此前旧线（`v0.3.0`–`v0.5.3`）保留在
-Releases 里作为历史对照，不再标 Latest。对应关系：`v0.0.1` = 旧线 `v0.5.3`。
+Releases 里作为历史对照（标题带「[归档]」），不再标 Latest。对应关系：`v0.0.1` = 旧线 `v0.5.3`。
 
 - 版本规则、发布门槛、附件命名：[docs/VERSIONING.md](docs/VERSIONING.md)
 - 已删除的 14 个零附件 release（v0.3.1–v0.5.0）说明存档：[docs/REMOVED-RELEASES.md](docs/REMOVED-RELEASES.md)
@@ -32,14 +33,15 @@ Releases 里作为历史对照，不再标 Latest。对应关系：`v0.0.1` = �
 
 | 维度 | 现状 |
 |---|---|
-| 版本 | **v0.0.1**（新线首版，顺序递增） |
+| 版本 | **v0.0.2**（顺序递增，不跳号） |
 | 运行时 | Electron 44.9.1 / Chromium 152.0.7977.167，OSV 已知公告 **0** |
 | 客户端目标 | 8 个：`codex` `claude` `cursor` `zcode` `opencode` `dsh` `workbuddy` `workbuddy-cn` |
 | 注入方式 | 主路径走随包 PowerShell 脚本；脚本不可用时回退内置托管块 |
-| 回读校验 | 支持多点回读 + 脚本落盘路径（`managed-prompts/*.md`）；云端目标不再纳入注册表 |
+| 回读校验 | 多点回读 + 脚本落盘路径（`managed-prompts/*.md`）；云端目标已移出注册表 |
+| 客户端发现 | 默认路径 + AppData/LocalAppData/Programs/旧目录名候选清单；**支持手动定位**（写入 `state.overrides`，安装/校验/探针全走它） |
 | 技能库 | 289 个 `SKILL.md`，按客户端独立同步 |
 | 安全基线 | `contextIsolation: true`、`nodeIntegration: false`；未启用渲染进程沙箱 |
-| 测试 | 7 个测试文件，41 用例通过（PowerShell 相关在非 Windows 环境跳过） |
+| 测试 | 8 个测试文件，45 用例通过（PowerShell 相关在非 Windows 环境跳过） |
 | 已知未做 | 未接 autoUpdater、未做代码签名、未在 Windows 实机回归过 Electron 44 |
 ## v0.3.1 优化了什么
 
@@ -112,15 +114,16 @@ v0.2 做的事情：
 
 | 模块 | 说明 |
 |---|---|
-| 目标矩阵 | 9 个客户端，实时显示注入状态（已注入 / 部分 / 未注入 / 目标缺失），逐注入点展开 |
+| 目标矩阵 | **8 个客户端**，实时显示注入状态（已注入 / 部分 / 未注入 / 目标缺失），逐注入点展开 |
 | 指令库 | 7 份内置指令（含新写的 **v0.2 合并内核**）+ 自建 / 导入；内置只读，编辑自动落用户覆盖层 |
-| 技能库 | 63 个随包技能，开关、编辑、新建、删除、按目标同步，卸载按清单精确回收 |
+| 技能库 | **289 个**随包技能（`SKILL.md`），开关、编辑、新建、删除、按目标同步，卸载按清单精确回收 |
 | MCP | 服务器清单集中管理，一键合并写入 Claude Desktop / Claude Code / Cursor / DSH，写前备份 |
 | 深度补丁 | asar 等长补丁：锚点预览、自动补齐、超长拒绝、integrity 多块哈希重算、备份还原 |
 | 守护 | 45s 轮询：注入漂移自动补写、上下文压缩提示、WorkBuddy 云记忆检查 |
 | 诊断 | 结构化检查项 + Markdown 报告导出，直接说明「为什么没生效」 |
 | 送达探针 | 生成一次性编号写进托管块，验证「模型真的读到了」——诊断通过 ≠ 注入生效 |
 | 日志 | 全局日志抽屉 + 独立日志页，等级/范围筛选、复制、清空 |
+| **客户端发现** | 默认路径 + AppData / LocalAppData / Programs / 旧目录名候选清单；找不到时可**手动定位**文件或目录，一次设定长期生效（虚拟机、便携版、自定义安装目录都支持） |
 
 ## 支持的目标
 
@@ -134,6 +137,9 @@ v0.2 做的事情：
 | DeepSeek Harness | `~/.dsh/AGENTS.md` | ✅ | ✅ | 指令预算补丁 |
 | WorkBuddy | `~/.workbuddy-ai/MEMORY.md` | — | — | 2000 字上限，注入前截断 |
 | WorkBuddy 国内版 | `~/.workbuddy/MEMORY.md` | — | — | 与国际版隔离 |
+
+> 上表是**默认路径**。实际检测时会同时查 `%APPDATA%`、`%LOCALAPPDATA%`、`Programs`、旧目录名等位置；
+> 都对不上时，在目标详情页用「手动选择文件 / 选择目录」定位一次即可，路径写进 `state.json` 的 `overrides`。
 
 ## 快速开始
 
@@ -266,7 +272,7 @@ goblin-v02/
 
 | 分支 | 内容 |
 |---|---|
-| `main` | 当前源码工程（本页），版本从 v0.0.1 起 |
+| `main` | 当前源码工程（本页），版本从 v0.0.1 起，当前 v0.0.2 |
 | [`desktop-v4.4`](../../tree/desktop-v4.4) | 桌面归档：v4.4 便携版的 `resources`（codex-skills 59/63/107 三版、lazy-pack-v5、dsh-purge-kit 1.1.71-rc2.14.2 含 99 条补丁）+ 三包独立分发的技能合集（DSH 150 / Codex 106 / Codex 60） |
 
 两个分支无共同历史。v4.4 分支里没放 exe（188 MB×3）和 asar 备份（203 MB），只保留源码与资源。
