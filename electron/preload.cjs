@@ -26,6 +26,9 @@ contextBridge.exposeInMainWorld("hs", {
   repair: (req) => ipcRenderer.invoke("targets:repair", req),
   restore: (targetId) => ipcRenderer.invoke("targets:restore", targetId),
   verify: (targetId) => ipcRenderer.invoke("targets:verify", targetId),
+  candidates: (targetId) => ipcRenderer.invoke("targets:candidates", targetId),
+  pickPath: (req) => ipcRenderer.invoke("targets:pickPath", req),
+  setPointPath: (req) => ipcRenderer.invoke("targets:setPointPath", req),
   restart: (targetId) => ipcRenderer.invoke("targets:restart", targetId),
 
   prompts: () => ipcRenderer.invoke("prompts:list"),

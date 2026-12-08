@@ -142,6 +142,20 @@ function registerIpc() {
     send("engine:bootstrap", engine.bootstrap());
     return res;
   });
+  ipcMain.handle("targets:candidates", (_e, id) => engine.candidatePaths(id));
+  ipcMain.handle("targets:pickPath", async (_e, req) => {
+    // 手动定位：优先让用户选文件；目标是目录型配置时也允许选目录
+    const { targetId, pointKey, mode } = req || {};
+    const kind = mode === "dir" ? "openDirectory" : "openFile";
+    const res = await dialog.showOpenDialog({
+      title: "定位提示词文件（pointKey: " + (pointKey || "agents") + "）",
+      properties: [kind, "showHiddenFiles", "dontAddToRecent"],
+      filters: mode === "dir" ? [] : [{ name: "Markdown", extensions: ["md", "markdown", "txt"] }, { name: "全部文件", extensions: ["*"] }],
+    });
+    if (res.canceled || !res.filePaths || !res.filePaths.length) return { canceled: true };
+    return { canceled: false, target: engine.setPointPath(targetId, pointKey, res.filePaths[0]) };
+  });
+  ipcMain.handle("targets:setPointPath", (_e, { targetId, pointKey, file }) => engine.setPointPath(targetId, pointKey, file));
   ipcMain.handle("targets:verify", (_e, id) => engine.verify(id));
   ipcMain.handle("targets:restart", (_e, id) => engine.restart(id));
 

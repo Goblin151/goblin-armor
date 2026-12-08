@@ -12,6 +12,7 @@ import { api } from "../api";
 import type {
   AppInfo,
   Bootstrap,
+  CandidatePath,
   DoctorReport,
   LogEntry,
   McpServer,
@@ -65,6 +66,14 @@ export interface StoreActions {
   restore(targetId: TargetId): Promise<RunResult>;
   verify(targetId: TargetId): Promise<RunResult>;
   verifyMany(targetIds: TargetId[], label?: string): Promise<RunResult>;
+  /** 列出候选路径，用于「找不到软件」时排查 */
+  candidates(targetId: TargetId): Promise<CandidatePath[]>;
+  /** 打开系统选择框并写入手动定位 */
+  pickPoint(targetId: TargetId, pointKey: string, mode?: "file" | "dir"): Promise<boolean>;
+  /** 直接用给定绝对路径写入手动定位（候选列表里点「用这个」） */
+  setPointPathFile(targetId: TargetId, pointKey: string, file: string): Promise<void>;
+  /** 清除某个注入点的手动定位 */
+  clearPoint(targetId: TargetId, pointKey: string): Promise<void>;
   restart(targetId: TargetId): Promise<RunResult>;
   skillSync(targetId: TargetId): Promise<RunResult>;
   mcpApply(targetId: string): Promise<RunResult>;
@@ -364,6 +373,24 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       execute("装回原始记忆", () => api.restore(targetId)).then((r) => r ?? fallbackRun("restore", targetId)),
     verify: (targetId) =>
       execute("校验", () => api.verify(targetId)).then((r) => r ?? fallbackRun("verify", targetId)),
+    candidates: (targetId) => api.candidates(targetId),
+    pickPoint: async (targetId, pointKey, mode = "file") => {
+      const res = await api.pickPath({ targetId, pointKey, mode });
+      if (res.canceled) return false;
+      toast("ok", "已定位：" + (res.target?.points?.[0]?.path ?? ""));
+      await refresh();
+      return true;
+    },
+    setPointPathFile: async (targetId, pointKey, file) => {
+      await api.setPointPath({ targetId, pointKey, file });
+      toast("ok", "已定位：" + file);
+      await refresh();
+    },
+    clearPoint: async (targetId, pointKey) => {
+      await api.setPointPath({ targetId, pointKey, file: "" });
+      toast("info", "已清除手动定位");
+      await refresh();
+    },
     verifyMany: (targetIds, label = "批量校验") => execute(label, async () => {
       const ids = [...new Set(targetIds)];
       const results: RunResult[] = [];

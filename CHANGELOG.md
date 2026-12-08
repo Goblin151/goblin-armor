@@ -1,5 +1,22 @@
 # 变更记录
 
+## 0.0.2 · 修「找不到已安装的客户端」+ 手动定位（2026-12-08）
+
+Windows 11 虚拟机里装了 DSH 和 WorkBuddy，工具仍显示未找到。原因是检测**只看一个写死的默认路径**：
+
+| 目标 | 旧检测路径 | 常见实际位置 |
+|---|---|---|
+| DeepSeek Harness | `~/.dsh/AGENTS.md` | `%APPDATA%\dsh`、`%LOCALAPPDATA%\Programs\dsh`、npm 全局 |
+| WorkBuddy | `~/.workbuddy-ai/MEMORY.md` | `%APPDATA%\WorkBuddy`、`~/.workbuddy`、便携版目录 |
+
+### 修复
+1. **候选路径清单**：每个目标除默认路径外，还会检查 AppData / LocalAppData / Programs / 旧目录名等 4–6 个常见位置；`engine.candidatePaths(id)` 返回每个位置的 `exists`，界面上直接「检查候选路径」看查过哪些地方。
+2. **手动定位**：`engine.setPointPath(targetId, pointKey, 绝对路径)`，写入 `state.json` 的 `overrides`，之后**安装、校验、探针、守护全部走该路径**；传空串清除，回到默认路径。UI 提供「手动选择文件 / 选择目录 / 恢复默认路径」三个入口。
+3. **视图字段**：`TargetView.overridden`、`InjectionPoint.key/overridden`，界面能标出「这个注入点是手动定位的」。
+
+### 测试
+新增 `tests/manual-locate.test.mjs` 四个用例：默认缺失时列为 missing、定位后立即可见且候选含自定义路径、清除后回默认、拒绝相对路径。
+
 ## 0.0.1 · 新线首版（2026-12-08）
 
 版本编号重置为从 `0.0.1` 顺序递增，内容承接旧线 `v0.5.3`。

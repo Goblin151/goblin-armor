@@ -68,6 +68,10 @@ function createEngine(options) {
       installs: raw.installs && typeof raw.installs === "object" ? raw.installs : {},
       customPatches: Array.isArray(raw.customPatches) ? raw.customPatches : [],
       lastPromptId: raw.lastPromptId || "goblin-v02-core",
+      // 手动定位：{ [targetId]: { [pointKey]: "绝对路径" } }
+      // 客户端装到非默认位置（虚拟机、便携版、自定义安装目录、OneDrive 重定向）时，
+      // 用户选一次路径就长期生效，探针/安装/回读全部走它。
+      overrides: raw.overrides && typeof raw.overrides === "object" ? raw.overrides : {},
     };
   };
   const saveState = (patch) => {
@@ -151,7 +155,86 @@ function createEngine(options) {
   }
 
   // ---------- 目标 ----------
-  const targetById = (id) => targets.find((t) => t.id === id);
+  /** 把用户手动定位的路径套到目标上（不改原注册表，返回浅拷贝） */
+  function withOverrides(target) {
+    if (!target) return target;
+    const ov = loadState().overrides[target.id];
+    if (!ov || typeof ov !== "object") return target;
+    const points = (target.points || []).map((p) => (
+      ov[p.key] ? { ...p, file: ov[p.key], overridden: true } : p
+    ));
+    return { ...target, points, overridden: Object.keys(ov).length > 0 };
+  }
+
+  const targetById = (id) => withOverrides(targets.find((t) => t.id === id));
+
+  /**
+   * 手动定位：给某个目标的注入点指定绝对路径。
+   * 传空字符串 = 清除该覆盖，回到默认路径。
+   */
+  function setPointPath(targetId, pointKey, file) {
+    const raw = targets.find((t) => t.id === targetId);
+    if (!raw) throw new Error("未知目标：" + targetId);
+    const point = (raw.points || []).find((p) => p.key === pointKey);
+    if (!point) throw new Error("该目标没有注入点：" + pointKey);
+    const st = loadState();
+    const ov = { ...(st.overrides || {}) };
+    const mine = { ...(ov[targetId] || {}) };
+    const abs = typeof file === "string" ? file.trim() : "";
+    if (!abs) delete mine[pointKey];
+    else {
+      if (!path.isAbsolute(abs)) throw new Error("需要绝对路径：" + abs);
+      mine[pointKey] = path.normalize(abs);
+    }
+    if (Object.keys(mine).length) ov[targetId] = mine; else delete ov[targetId];
+    saveState({ overrides: ov });
+    log("info", targetId, abs ? "手动定位注入点：" + abs : "已清除手动定位，回到默认路径");
+    return viewTarget(targetById(targetId));
+  }
+
+  /**
+   * 候选路径：默认路径 + 各客户端常见安装位置。
+   * 用于「找不到软件」时给用户显示到底查了哪些地方，并直接一键选中存在的那个。
+   */
+  function candidatePaths(targetId) {
+    const raw = targets.find((t) => t.id === targetId);
+    if (!raw) return [];
+    const isWin = platform === "win32";
+    const appdata = env.APPDATA || path.join(home, "AppData", "Roaming");
+    const local = env.LOCALAPPDATA || path.join(home, "AppData", "Local");
+    const extra = {
+      dsh: [
+        path.join(home, ".dsh", "AGENTS.md"),
+        path.join(appdata, "dsh", "AGENTS.md"),
+        path.join(appdata, "DeepSeek Harness", "AGENTS.md"),
+        path.join(local, "dsh", "AGENTS.md"),
+        path.join(local, "Programs", "dsh", "AGENTS.md"),
+        path.join(home, "AppData", "Roaming", "npm", "AGENTS.md"),
+      ],
+      workbuddy: [
+        path.join(home, ".workbuddy-ai", "MEMORY.md"),
+        path.join(home, ".workbuddy", "MEMORY.md"),
+        path.join(appdata, "WorkBuddy", "MEMORY.md"),
+        path.join(local, "WorkBuddy", "MEMORY.md"),
+        path.join(local, "Programs", "WorkBuddy", "MEMORY.md"),
+      ],
+      claude: [path.join(home, ".claude", "CLAUDE.md"), path.join(appdata, "Claude", "CLAUDE.md")],
+      codex: [path.join(home, ".codex", "AGENTS.md"), path.join(appdata, "codex", "AGENTS.md")],
+      cursor: [path.join(home, ".cursor", "rules", "goblin.mdc")],
+      zcode: [path.join(home, ".zcode", "AGENTS.md")],
+      opencode: [path.join(home, ".opencode", "AGENTS.md")],
+    }[targetId] || [];
+    const list = [];
+    const seen = new Set();
+    // 已经手动定位过的路径排最前，用户下次打开就能看到自己选过的那个
+    const effective = (withOverrides(raw).points || []).map((x) => x.file);
+    for (const p of [...effective, ...(raw.points || []).map((x) => x.file), ...extra]) {
+      if (!p || seen.has(p)) continue;
+      seen.add(p);
+      list.push({ path: p, exists: fs.existsSync(p) });
+    }
+    return list;
+  }
 
   function readPoint(target, point) {
     const text = f.readText(point.file);
@@ -174,8 +257,11 @@ function createEngine(options) {
         installedPrompt = installedPrompt || block.meta.name || block.meta.prompt;
       }
       points.push({
+        key: point.key,
         label: point.label,
         path: f.relHome(point.file, home),
+        // 这个点是否来自用户手动定位（UI 显示「手动」标记）
+        overridden: !!point.overridden,
         exists,
         hasBlock: !!block.found,
         legacy: text ? markers.hasLegacy(text) : false,
@@ -219,11 +305,15 @@ function createEngine(options) {
       scriptParams: target.script ? runner.paramNames(target.script) : [],
       charLimit: target.charLimit || null,
       manual: !!target.manual,
+      // 该目标的注入点是否被用户手动定位过
+      overridden: !!target.overridden,
+      pointsOverridden: (target.points || []).filter((p) => p.overridden).map((p) => p.key),
     };
   }
 
   function allTargets() {
-    return targets.map(viewTarget);
+    // 手动定位要在这里生效：列表接口返回的必须是「套过 overrides」的视图
+    return targets.map((t) => viewTarget(withOverrides(t)));
   }
 
 
@@ -977,6 +1067,9 @@ function createEngine(options) {
 
     bootstrap,
     targets: allTargets,
+    // 手动定位：找不到软件时由用户指定注入点真实路径
+    candidatePaths,
+    setPointPath,
     install,
     uninstall,
     restoreMemory,

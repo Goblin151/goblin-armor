@@ -286,6 +286,21 @@ export const demoBridge: HsBridge = {
     return runResult("restore", targetId, ["摘除注入块", "保留技能与状态记录"]);
   },
   async verify(targetId) { return runResult("verify", targetId, ["回读注入点", "标记完整性 OK"]); },
+  async candidates(targetId) {
+    const t = TARGETS.find((x) => x.id === targetId);
+    const first = t?.points?.[0]?.path;
+    return [
+      { path: first || "(未配置)", exists: !!first },
+      { path: "C:/Users/Administrator/AppData/Roaming/<客户端>/AGENTS.md", exists: false },
+      { path: "C:/Users/Administrator/AppData/Local/Programs/<客户端>/AGENTS.md", exists: false },
+    ];
+  },
+  async pickPath() { return { canceled: true }; },
+  async setPointPath(req) {
+    const t = TARGETS.find((x) => x.id === req.targetId)!;
+    if (req.file && t.points[0]) t.points[0].path = req.file;
+    return t;
+  },
   async restart(targetId) { return runResult("restore", targetId, ["结束客户端进程", "重新拉起 " + targetId]); },
 
   async prompts() { return PROMPTS; },

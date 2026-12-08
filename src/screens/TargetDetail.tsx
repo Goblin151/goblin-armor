@@ -9,7 +9,7 @@ import {
   Trash2,
   Zap,
 } from "lucide-react";
-import type { RunResult } from "../types";
+import type { CandidatePath, RunResult } from "../types";
 import { useStore } from "../store/store";
 import { navigate } from "../lib/router";
 import { cx, formatDuration, percent, shortPath } from "../lib/format";
@@ -37,6 +37,7 @@ export default function TargetDetail({ id }: TargetDetailProps) {
   const { targets, prompts, prefs, busy, actions, copyText } = store;
   const target = targets.find((item) => item.id === id);
   const [promptId, setPromptId] = useState("");
+  const [cands, setCands] = useState<CandidatePath[] | null>(null);
   const [lastRun, setLastRun] = useState<RunResult | null>(null);
   const [confirmUninstall, setConfirmUninstall] = useState(false);
 
@@ -179,6 +180,73 @@ export default function TargetDetail({ id }: TargetDetailProps) {
             <div className="detail-table">
               <PointTable points={target.points} onReveal={(path) => void copyText(path)} />
             </div>
+          </Card>
+
+          <Card
+            title="找不到这个客户端？"
+            desc="客户端装在非默认位置（虚拟机、便携版、自定义安装目录、OneDrive 重定向）时，默认路径会查不到。先看下面的候选路径，再手动定位一次即可长期生效。"
+            actions={
+              <Button
+                variant="ghost"
+                size="sm"
+                icon={<FolderOpen size={12} aria-hidden="true" />}
+                onClick={async () => setCands(await actions.candidates(target.id))}
+              >
+                检查候选路径
+              </Button>
+            }
+          >
+            {cands === null ? (
+              <p className="hint-text">点右上角「检查候选路径」列出本工具查过的所有位置。</p>
+            ) : (
+              <div className="detail-table">
+                {cands.map((c) => (
+                  <div key={c.path} className="path-line">
+                    <StatusDot state={c.exists ? "ok" : "warn"} />
+                    <span className={cx("path-text", !c.exists && "is-empty")}>{shortPath(c.path)}</span>
+                    <Badge tone={c.exists ? "ok" : "warn"}>{c.exists ? "存在" : "不存在"}</Badge>
+                    {c.exists ? (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => void actions.setPointPathFile(target.id, target.points[0]?.key ?? "agents", c.path)}
+                      >
+                        用这个
+                      </Button>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+            )}
+            <div className="row wrap" style={{ gap: 8, marginTop: 12 }}>
+              <Button
+                variant="primary"
+                size="sm"
+                icon={<FolderOpen size={12} aria-hidden="true" />}
+                onClick={() => void actions.pickPoint(target.id, target.points[0]?.key ?? "agents", "file")}
+              >
+                手动选择文件
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => void actions.pickPoint(target.id, target.points[0]?.key ?? "agents", "dir")}
+              >
+                选择目录
+              </Button>
+              {target.overridden ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => void actions.clearPoint(target.id, target.points[0]?.key ?? "agents")}
+                >
+                  恢复默认路径
+                </Button>
+              ) : null}
+            </div>
+            {target.overridden ? (
+              <p className="hint-text">当前注入点已被手动定位，安装、校验、探针都会走你选的路径。</p>
+            ) : null}
           </Card>
 
           <Card

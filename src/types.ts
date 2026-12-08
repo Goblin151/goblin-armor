@@ -19,8 +19,12 @@ export type TargetState = "installed" | "partial" | "clean" | "missing" | "unkno
 export type Capability = "prompt" | "skills" | "mcp" | "patch" | "restart" | "cloud";
 
 export interface InjectionPoint {
+  /** 注入点标识（agents / memory / rule…），手动定位时按它指定 */
+  key?: string;
   /** 注入点的人话名称，例如「全局记忆 AGENTS.md」 */
   label: string;
+  /** 该注入点是否由用户手动定位 */
+  overridden?: boolean;
   /** 绝对路径（展示用，可能被 home 折叠） */
   path: string;
   exists: boolean;
@@ -62,6 +66,18 @@ export interface TargetView {
   charLimit?: number | null;
   /** 只能手工粘贴的目标 */
   manual?: boolean;
+  /** 注入点是否被用户手动定位过 */
+  overridden?: boolean;
+  /** 被手动定位的注入点 key 列表 */
+  pointsOverridden?: string[];
+  /** 某个注入点是否来自手动定位 */
+  overriddenPoints?: string[];
+}
+
+/** 候选路径：默认路径与常见安装位置，exists 表示该位置真有文件 */
+export interface CandidatePath {
+  path: string;
+  exists: boolean;
 }
 
 export interface StepResult {
@@ -298,6 +314,12 @@ export interface HsBridge {
   restore(targetId: TargetId): Promise<RunResult>;
   verify(targetId: TargetId): Promise<RunResult>;
   restart(targetId: TargetId): Promise<RunResult>;
+  /** 列出该目标查过的所有候选路径（找不到软件时排查用） */
+  candidates(targetId: TargetId): Promise<CandidatePath[]>;
+  /** 打开系统文件选择框，选中后写入手动定位 */
+  pickPath(req: { targetId: TargetId; pointKey: string; mode?: "file" | "dir" }): Promise<{ canceled: boolean; target?: TargetView }>;
+  /** 直接设置/清除（file 传空串清除）手动定位路径 */
+  setPointPath(req: { targetId: TargetId; pointKey: string; file: string }): Promise<TargetView>;
 
   prompts(): Promise<PromptMeta[]>;
   promptRead(id: string): Promise<PromptBody>;
