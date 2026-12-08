@@ -1,40 +1,49 @@
 /**
- * 哥布林破甲 v0.2 · 设计变量
+ * 哥布林破甲 · 设计变量（Apple HIG 版）
+ *
+ * 三条原则来自 Apple Human Interface Guidelines：
+ *   1. Deference（退让）—— 界面退到内容后面：少边框、少阴影、少发光；
+ *   2. Clarity（清晰）—— 字体与标签分层明确，正文 13–15px，标签四级灰；
+ *   3. Depth（层次）—— 层次靠"材质"和"一个柔和投影"，不靠描边堆叠。
+ *
  * 深色为默认；浅色覆盖同名变量。主题由 document.documentElement.dataset.theme 驱动。
+ * 语义名（surface / text / border）与 Apple 的 label / separator / fill 一一对应，
+ * 旧变量名保留为别名，组件不改也能跑。
  */
 
 :root {
-  /* 布局 */
+  /* ── 布局 ── */
   --rail-w: 220px;
   --rail-w-collapsed: 64px;
   --topbar-h: 68px;
   --content-max: 1180px;
   --page-pad: 28px;
 
-  /* 字号阶：6 级（对齐 Linear / Raycast 的克制做法，只留必要台阶） */
-  --fs-11: 11px;   /* 角标 / 极弱信息 */
-  --fs-12: 12px;   /* 标签 / 表格头 */
-  --fs-13: 13px;   /* 次要正文 */
-  --fs-14: 14px;   /* 正文默认 */
-  --fs-15: 15px;   /* 长文正文（读起来比 14 松） */
-  --fs-16: 16px;   /* 小标题 */
-  --fs-20: 20px;   /* 区块标题 */
-  --fs-26: 26px;   /* 页面标题 */
-  --fs-34: 34px;   /* 大号数字 */
+  /* ── 字号：Apple 的克制台阶（11 / 12 / 13 / 15 / 17 / 22 / 28）── */
+  --fs-11: 11px;   /* caption2 —— 角标 */
+  --fs-12: 12px;   /* caption1 —— 标签、表头 */
+  --fs-13: 13px;   /* footnote / 桌面正文默认 */
+  --fs-14: 14px;
+  --fs-15: 15px;   /* subheadline —— 长文正文 */
+  --fs-16: 16px;
+  --fs-17: 17px;   /* body —— 主要可读文本 */
+  --fs-20: 20px;   /* title3 */
+  --fs-26: 26px;   /* title1 */
+  --fs-34: 34px;   /* large title / 大数字 */
 
-  /* 行高：按用途分，不统一 1.6（标题更需要压紧） */
-  --lh-tight: 1.2;
-  --lh-title: 1.25;
-  --lh-ui: 1.45;
-  --lh-body: 1.6;
+  /* ── 行高：Apple 的 UI 文本偏紧 ── */
+  --lh-tight: 1.15;
+  --lh-title: 1.2;
+  --lh-ui: 1.4;
+  --lh-body: 1.55;
 
-  /* 字距：UI 文本轻微收紧，大标题更紧；数字用等宽 */
-  --tracking-ui: -0.006em;
-  --tracking-title: -0.018em;
-  --tracking-caps: 0.04em;
+  /* ── 字距：SF 在小字号上收紧，大字号更紧 ── */
+  --tracking-ui: -0.01em;
+  --tracking-title: -0.022em;
+  --tracking-caps: 0.05em;
   --font-num: tabular-nums;
 
-  /* 间距（4 的倍数） */
+  /* ── 间距（4 的倍数；Apple 偏好 8/16/20 这类整拍）── */
   --sp-1: 4px;
   --sp-2: 8px;
   --sp-3: 12px;
@@ -44,27 +53,28 @@
   --sp-8: 32px;
   --sp-10: 40px;
 
-  /* 圆角：6 / 8 / 10 / 14 / 18 + pill，chrome 集中在 6–10 */
+  /* ── 圆角：Apple 的连续圆角观感，卡片 16、控件 10、胶囊 pill ── */
   --r-xs: 6px;
   --r-sm: 8px;
   --r-md: 10px;
-  --r-card: 14px;
-  --r-lg: 18px;
-  --r-ctl: 8px;
+  --r-ctl: 10px;
+  --r-card: 16px;
+  --r-lg: 20px;
   --r-pill: 999px;
 
-  /* 动效：三档时长 + 两条曲线，禁止各组件自造 */
-  --dur-fast: 120ms;
-  --dur: 160ms;
-  --dur-slow: 240ms;
-  --ease: cubic-bezier(.2, .8, .2, 1);
+  /* ── 动效：Apple 的「快进慢停 + 回弹」── */
+  --dur-fast: 140ms;
+  --dur: 220ms;
+  --dur-slow: 320ms;
+  --ease: cubic-bezier(.32, .72, 0, 1);
   --ease-out: cubic-bezier(.16, 1, .3, 1);
+  --ease-spring: cubic-bezier(.34, 1.32, .64, 1);
 
-  /* 焦点环：键盘可见、鼠标不打扰 */
-  --focus-w: 2px;
+  /* ── 焦点环：Apple 用系统的 focus ring，克制一圈 ── */
+  --focus-w: 3px;
   --focus-offset: 2px;
 
-  /* 层级：统一 z 轴，禁止组件里写 9999 */
+  /* ── 层级 ── */
   --z-base: 0;
   --z-sticky: 10;
   --z-rail: 20;
@@ -74,101 +84,135 @@
   --z-modal: 60;
   --z-toast: 70;
 
-  /* 字体 */
-  --font-sans: "Inter", "Noto Sans SC", "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
-  --font-mono: "Geist", "JetBrains Mono", "SFMono-Regular", "Cascadia Code", ui-monospace, monospace;
+  /* ── 字体：优先系统字（Windows 上是 Segoe UI，macOS 上是 SF）── */
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text",
+               "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+  --font-mono: "SF Mono", "Cascadia Code", "JetBrains Mono", ui-monospace, monospace;
 
-  /* 密度（settings 可切换） */
+  /* ── 密度（settings 可切换）── */
   --card-pad: 20px;
   --row-h: 40px;
   --gap-page: 20px;
 }
 
+/* ─────────────────────────── 深色 ───────────────────────────
+   Apple 的深色不是纯黑堆叠，而是「系统灰阶 + 半透明材质」：
+   base(#000 或近黑) → 二级背景 → 三级背景，靠明度差分层。
+   标签色不是纯白，而是白在不同不透明度上（100/70/45/30）。 */
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg-0: #101213;
-  --bg-1: #151819;
-  --bg-2: #191d1e;
-  --bg-3: #23292a;
-  --line: #2b3233;
-  --line-strong: #414c4b;
-  --text-0: #edf2ef;
-  --text-1: #bec8c4;
-  --text-2: #8e9e97;
-  --accent: var(--user-accent, #3ddc84);
-  --accent-ink: #062316;
-  --accent-text: var(--accent);
-  --amber: #f2c14e;
-  --danger: #ff6f6f;
-  --info: #63b3ed;
-  --ok: #3ddc84;
-  --warn: #f2c14e;
-  --shadow-1: 0 12px 30px rgba(0, 0, 0, .25);
-  --shadow-2: 0 1px 2px rgba(0, 0, 0, .12);
-  --glow: 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent), 0 0 24px color-mix(in srgb, var(--accent) 18%, transparent);
-  --overlay: rgba(4, 9, 7, .62);
-  --hairline: rgba(255, 255, 255, .04);
-  --focus: color-mix(in srgb, var(--accent) 70%, white);
 
-  /* 语义层（Radix 12 阶思路）：组件只引用语义名，不直接写色值 */
-  --surface-app: var(--bg-0);
-  --surface-raised: var(--bg-1);
-  --surface-sunken: #0c0f10;
-  --surface-hover: var(--bg-2);
-  --surface-active: var(--bg-3);
-  --surface-selected: color-mix(in srgb, var(--accent) 14%, var(--bg-1));
-  --border-subtle: var(--line);
-  --border-strong: var(--line-strong);
-  --text-high: var(--text-0);
-  --text-mid: var(--text-1);
-  --text-low: var(--text-2);
-}
+  --bg-0: #131315;              /* 窗口底色（近黑但不刺眼） */
+  --bg-1: #1c1c1e;              /* systemGray6 dark —— 分组背景 */
+  --bg-2: #2c2c2e;              /* systemGray5 dark —— 控件底 */
+  --bg-3: #3a3a3c;              /* systemGray4 dark —— 悬停/按下 */
 
-:root[data-theme="light"] {
-  color-scheme: light;
-  --bg-0: #f3f5f4;
-  --bg-1: #ffffff;
-  --bg-2: #ffffff;
-  --bg-3: #eef3ef;
-  --line: #dfe8e2;
-  --line-strong: #c9d8cf;
-  --text-0: #14201b;
-  --text-1: #3d534a;
-  /* 弱化文本与状态色在浅底上按 4.5:1 下调过明度，其余色值遵循契约 */
-  --text-2: #586e62;
-  /* 浅底上 #1f9d5c 只有 3.2:1，压暗到 5.4:1 才够正文级对比 */
-  --accent: var(--user-accent, #147a46);
+  --line: rgba(255, 255, 255, .10);        /* separator（Apple 用半透明分隔线） */
+  --line-strong: rgba(255, 255, 255, .18);
+
+  --text-0: rgba(255, 255, 255, .96);      /* label */
+  --text-1: rgba(255, 255, 255, .70);      /* secondaryLabel */
+  --text-2: rgba(235, 235, 245, .45);      /* tertiaryLabel */
+
+  /* 系统强调色：macOS / iOS 深色下的 systemBlue */
+  --accent: var(--user-accent, #0a84ff);
   --accent-ink: #ffffff;
   --accent-text: var(--accent);
-  --amber: #7c5904;
-  --danger: #c62d2d;
-  --info: #1f6fb2;
-  --ok: #147640;
-  --warn: #7c5904;
-  --shadow-1: 0 1px 2px rgba(16, 32, 24, .06), 0 10px 24px rgba(16, 32, 24, .08);
-  --shadow-2: 0 1px 2px rgba(16, 32, 24, .05);
-  --glow: 0 0 0 1px color-mix(in srgb, var(--accent) 28%, transparent), 0 0 18px color-mix(in srgb, var(--accent) 12%, transparent);
-  --overlay: rgba(12, 24, 18, .38);
-  --hairline: rgba(16, 32, 24, .03);
-  --focus: color-mix(in srgb, var(--accent) 78%, black);
 
+  /* 系统状态色（深色变体） */
+  --ok: #30d158;
+  --warn: #ff9f0a;
+  --danger: #ff453a;
+  --info: #64d2ff;
+  --amber: #ffd60a;
+
+  /* 深度：只在浮层用一个柔和投影，卡片不用 */
+  --shadow-1: 0 12px 32px rgba(0, 0, 0, .55), 0 1px 2px rgba(0, 0, 0, .4);
+  --shadow-2: 0 1px 2px rgba(0, 0, 0, .3);
+  --glow: none;
+
+  --overlay: rgba(0, 0, 0, .55);
+  --hairline: rgba(255, 255, 255, .06);
+  --focus: #0a84ff;
+
+  /* 语义层（对应 Apple 的 label / fill / separator） */
   --surface-app: var(--bg-0);
   --surface-raised: var(--bg-1);
-  --surface-sunken: #eaefec;
-  --surface-hover: var(--bg-3);
-  --surface-active: #e3ebe6;
-  --surface-selected: color-mix(in srgb, var(--accent) 10%, #ffffff);
+  --surface-sunken: #0e0e10;
+  --surface-hover: var(--bg-2);
+  --surface-active: var(--bg-3);
+  --surface-selected: color-mix(in srgb, var(--accent) 24%, var(--bg-1));
   --border-subtle: var(--line);
   --border-strong: var(--line-strong);
   --text-high: var(--text-0);
   --text-mid: var(--text-1);
   --text-low: var(--text-2);
+
+  /* 材质：macOS 侧栏/工具栏的毛玻璃（不可用时自动退化为纯色） */
+  --material-chrome: rgba(28, 28, 30, .82);
+  --material-blur: saturate(180%) blur(20px);
+}
+
+/* ─────────────────────────── 浅色 ─────────────────────────── */
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --bg-0: #f2f2f7;              /* systemGroupedBackground */
+  --bg-1: #ffffff;
+  --bg-2: #f2f2f7;              /* 控件底 */
+  --bg-3: #e5e5ea;              /* systemGray5 light */
+
+  --line: rgba(60, 60, 67, .14);           /* separator opaque light */
+  --line-strong: rgba(60, 60, 67, .28);
+
+  --text-0: rgba(0, 0, 0, .92);
+  --text-1: rgba(60, 60, 67, .78);
+  --text-2: rgba(60, 60, 67, .48);
+
+  --accent: var(--user-accent, #007aff);   /* systemBlue */
+  --accent-ink: #ffffff;
+  --accent-text: #0063cc;                  /* 浅底上压暗，保证 4.5:1 */
+
+  --ok: #1e7a34;
+  --warn: #b25000;
+  --danger: #d70015;
+  --info: #0071a4;
+  --amber: #8a6100;
+
+  --shadow-1: 0 10px 28px rgba(0, 0, 0, .12), 0 1px 2px rgba(0, 0, 0, .06);
+  --shadow-2: 0 1px 2px rgba(0, 0, 0, .06);
+  --glow: none;
+
+  --overlay: rgba(0, 0, 0, .35);
+  --hairline: rgba(60, 60, 67, .08);
+  --focus: #007aff;
+
+  --surface-app: var(--bg-0);
+  --surface-raised: var(--bg-1);
+  --surface-sunken: #f7f7fa;
+  --surface-hover: var(--bg-2);
+  --surface-active: var(--bg-3);
+  --surface-selected: color-mix(in srgb, var(--accent) 12%, #ffffff);
+  --border-subtle: var(--line);
+  --border-strong: var(--line-strong);
+  --text-high: var(--text-0);
+  --text-mid: var(--text-1);
+  --text-low: var(--text-2);
+
+  --material-chrome: rgba(255, 255, 255, .80);
+  --material-blur: saturate(180%) blur(20px);
+}
+
+/* ─────────────────── 提高对比度（辅助功能）─────────────────── */
+:root[data-contrast="high"] {
+  --line: color-mix(in srgb, currentColor 34%, transparent);
+  --line-strong: color-mix(in srgb, currentColor 52%, transparent);
+  --text-2: var(--text-1);
 }
 
 :root[data-density="compact"] {
   --card-pad: 14px;
   --row-h: 32px;
   --gap-page: 14px;
-  --fs-13: 12.5px;
-  --lh-ui: 1.4;
+  --lh-ui: 1.35;
 }
