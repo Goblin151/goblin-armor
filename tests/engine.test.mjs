@@ -226,7 +226,7 @@ test("bootstrap 结构完整，诊断能跑", async () => {
   await sb.engine.install({ targetId: "claude", promptId: "test-core" });
   const boot = sb.engine.bootstrap();
   assert.match(boot.app.version, /^\d+\.\d+\.\d+/, "版本应是 semver（不要在这里锁死小版本号）");
-  assert.equal(boot.targets.length, 9);
+  assert.equal(boot.targets.length, 8, "移除云端目标后应为 8 个");
   assert.ok(boot.library.prompts.length >= 2);
   assert.ok(boot.doctor.checks.length > 0);
   const claude = boot.targets.find((t) => t.id === "claude");

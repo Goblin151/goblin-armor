@@ -185,27 +185,6 @@ function createTargets(ctx) {
       patchIds: [],
       charLimit: 2000,
     },
-    {
-      id: "doubao",
-      script: "install-doubao.ps1",
-      scriptArgsRaw: { "-Port": 9222 },
-      name: "豆包",
-      vendor: "字节跳动",
-      glyph: "豆",
-      blurb: "云端全局记忆，本地无文件可写；提供一键复制与手工粘贴流程。",
-      notes: [
-        "豆包的记忆存在云端，本工具无法直接写入；点「复制正文」后到客户端「设置 → 记忆」粘贴。",
-        "云端记忆上限约 12000 字符，超长会被截断。",
-      ],
-      caps: ["prompt", "cloud"],
-      points: [],
-      skillsDir: null,
-      processes: ["Doubao.exe"],
-      launch: "doubao",
-      patchIds: [],
-      manual: true,
-      charLimit: 12000,
-    },
   ];
 }
 

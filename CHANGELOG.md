@@ -12,6 +12,11 @@
    `<CodexHome>/managed-prompts/*.md`，由 `config.toml` 指过去；AGENTS.md 里有没有块
    取决于是否带 `-InjectAgents`。回读只认 AGENTS.md，于是脚本明明成功也报未命中。
 
+### 移除
+- **删除豆包目标**：`targets.cjs` 条目、`resources/install-doubao.ps1`、打包清单、
+  类型枚举、演示数据、推荐矩阵与文档章节一并清除。目标数 9 → 8。
+  云端记忆类目标不再出现在注册表里，也就不存在「本地无注入点」的回读陷阱。
+
 ### 修复
 - `verifySync` 对空 `points` 返回「不适用」（`skipped: true`），不再算失败；
 - 新增 per-target `verifyFallbacks`：Codex 声明 `managed-prompts` 目录，

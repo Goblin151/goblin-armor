@@ -10,7 +10,7 @@ const { createEngine } = require("../electron/engine/index.cjs");
 
 /**
  * 两个线上 bug 的回归测试：
- *   1. 云端/手工目标（points 为空，例如豆包）不该被判「校验失败」；
+ *   1. 注册表里不应再有「没有本地注入点」的目标（空 points 会被回读误判）；
  *   2. Codex 新版脚本把正文写进 managed-prompts/*.md 而不是 AGENTS.md 时，
  *      回读要认这条落盘路径，不能报「未找到完整注入」。
  */
@@ -26,13 +26,10 @@ function sandbox() {
   return { root, home, engine };
 }
 
-test("云端目标：没有本地注入点不算校验失败（豆包）", async () => {
+test("注册表守卫：任何目标都必须有本地注入点", () => {
   const { engine } = sandbox();
-  const r = await engine.verify("doubao");
-  assert.equal(r.verified.skipped, true, "应标记为不适用");
-  assert.equal(r.verified.found, true, "不适用不应判失败");
-  assert.equal(r.ok, true, "整次校验应通过");
-  assert.match(r.verified.note, /无需本地回读/);
+  const empty = engine.targets().filter((t) => !Array.isArray(t.points) || t.points.length === 0);
+  assert.deepEqual(empty.map((t) => t.id), [], "不应存在 points 为空的目标（云端目标已从注册表移除）");
 });
 
 test("Codex：正文在 managed-prompts 落盘时，回读应认作已注入", async () => {

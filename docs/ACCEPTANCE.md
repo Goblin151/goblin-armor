@@ -112,7 +112,6 @@ $ ELECTRON_ZIP_DIR=~/.cache/electron-zips node scripts/pack.mjs win32 x64
 
 ## 6. 已知限制
 
-1. 豆包为云端记忆：工具只提供复制与粘贴指引，不直接写云端。
 2. 非 Windows 平台只注入数据目录；进程结束/拉起为尽力而为。
 3. asar 补丁依赖安装路径候选命中；客户端换路径需补候选项（`patch.cjs` builtinTable）。
 4. WorkBuddy 云端档案格式由客户端持有，守护只检测并提示，不改写。

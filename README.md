@@ -67,7 +67,7 @@ v6 相对 v0.2 内核的核心差别是**锚法不同**：v0.2 靠章节编号�
 
 ## 这是什么
 
-一套跑在本机的桌面工具，把「指令层」写进各家 AI 客户端（Codex / Claude / Cursor / ZCode / OpenCode / DeepSeek Harness / WorkBuddy / 豆包）的全局指令、记忆、技能、MCP 配置里，并且能干净地撤出来。
+一套跑在本机的桌面工具，把「指令层」写进各家 AI 客户端（Codex / Claude / Cursor / ZCode / OpenCode / DeepSeek Harness / WorkBuddy）的全局指令、记忆、技能、MCP 配置里，并且能干净地撤出来。
 
 v0.2 做的事情：
 
@@ -101,7 +101,6 @@ v0.2 做的事情：
 | DeepSeek Harness | `~/.dsh/AGENTS.md` | ✅ | ✅ | 指令预算补丁 |
 | WorkBuddy | `~/.workbuddy-ai/MEMORY.md` | — | — | 2000 字上限，注入前截断 |
 | WorkBuddy 国内版 | `~/.workbuddy/MEMORY.md` | — | — | 与国际版隔离 |
-| 豆包 | 云端记忆 | — | — | 一键复制正文 + 手工粘贴（不假装能写） |
 
 ## 快速开始
 
@@ -219,7 +218,6 @@ goblin-v02/
 - **exe 资源图标**：本次便携包在 Linux 上交叉打包，Windows 资源段图标需要用 Windows 上的 rcedit 补一次：
   `powershell -File scripts/set-icon.ps1 -Exe .\release\哥布林破甲-win32-x64\哥布林破甲.exe`。
   窗口图标、托盘图标、关于页徽标均已使用哥布林图标（运行时不依赖资源段）。
-- 豆包为云端记忆：只提供复制 + 粘贴指引，不直接写云端。
 - 非 Windows 平台只注入数据目录；进程结束/拉起为尽力而为。
 
 ## 技能库（118 个·已按 14 类整理）

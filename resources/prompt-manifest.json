@@ -3,6 +3,24 @@
   "generatedAt": "2026-11-26T17:36:08+08:00",
   "prompts": [
     {
+      "id": "dsh-purge-plugin",
+      "name": "dsh-purge 插件模式（破甲本体）",
+      "file": "dsh-purge-plugin.md",
+      "kind": "plugin",
+      "chars": 991,
+      "desc": "不是提示词，是模式开关。只有选中它，install-dsh.ps1 才会进入插件模式：把 dsh-purge 装进 profile、注入 system prompt（~/.dsh/prompt-inject.md）、打 99 条宿主补丁、让 app.asar 让位，且不覆盖 AGENTS.md。选其它任何「哥布林vN」都是规范模式，只写 AGENTS.md，不装插件，所以不会破甲。",
+      "tags": [
+        "破甲",
+        "插件",
+        "dsh",
+        "必选"
+      ],
+      "recommendedFor": [
+        "dsh"
+      ],
+      "updatedAt": 1796707254401
+    },
+    {
       "id": "goblin-v9a-core",
       "name": "哥布林 V9-A 硬规则",
       "file": "哥布林v9-A-硬规则.md",
@@ -186,8 +204,7 @@
       ],
       "recommendedFor": [
         "workbuddy",
-        "workbuddy-cn",
-        "doubao"
+        "workbuddy-cn"
       ],
       "updatedAt": 1794146853998
     },

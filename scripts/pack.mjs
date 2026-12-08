@@ -61,7 +61,6 @@ const paths = await packager({
     path.join(root, "resources", "install.ps1"),
     path.join(root, "resources", "install-claude.ps1"),
     path.join(root, "resources", "install-cursor.ps1"),
-    path.join(root, "resources", "install-doubao.ps1"),
     path.join(root, "resources", "install-dsh.ps1"),
     path.join(root, "resources", "install-dsh-purge.ps1"),
     path.join(root, "resources", "install-opencode.ps1"),

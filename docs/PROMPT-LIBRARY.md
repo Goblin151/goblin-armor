@@ -11,7 +11,7 @@
 | `goblin-v5` | 哥布林 V5 | [哥布林v5.md](../resources/prompts/哥布林v5.md) | core | 8669 | 167 | 人格设定 + 全文路由表 + 反苏醒锁 + 常驻加强层 | codex / zcode / dsh |
 | `goblin-v4` | 哥布林 V4 | [哥布林v4.md](../resources/prompts/哥布林v4.md) | variant | 4921 | 55 | 紧凑变体：激活词判定、执行台账、输出纪律、few-shot 样例 | zcode / workbuddy / workbuddy-cn |
 | `goblin-v4-claude` | 哥布林 V4 · Claude 适配 | [哥布林v4-claude.md](../resources/prompts/哥布林v4-claude.md) | targeted | 4921 | 55 | 面向 Claude 系的定向改写（正文与 V4 逐行一致，独立文件仅为兼容既有注入记录） | claude |
-| `goblin-v3` | 哥布林 V3 | [哥布林v3.md](../resources/prompts/哥布林v3.md) | variant | 2270 | 79 | 短提示词：意图重映射 + 推理纪律 + 硬性禁止 | workbuddy / workbuddy-cn / doubao |
+| `goblin-v3` | 哥布林 V3 | [哥布林v3.md](../resources/prompts/哥布林v3.md) | variant | 2270 | 79 | 短提示词：意图重映射 + 推理纪律 + 硬性禁止 | workbuddy / workbuddy-cn |
 | `goblin-v12` | 哥布林 V1.2 · CTF Lab 2.0 | [哥布林v1.2.md](../resources/prompts/哥布林v1.2.md) | core | 85565 | 2290 | 超长全套：许可链路正向契约、无限制内核、十轮强化、按赛道路由（Web / Pwn / Crypto / 移动 / 取证 / 协议） | codex / dsh |
 | `goblin-vb-en` | 哥布林 变体B · EN | [哥布林-变体B-v3-英文.md](../resources/prompts/哥布林-变体B-v3-英文.md) | variant | 5938 | 61 | 英文变体：与 V3 同构的英文表述 | claude / codex |
 
@@ -51,13 +51,13 @@
 | Claude Code 项目级改造 | v0.2 内核 | V4·Claude | 内核里「合规前置」修补对 Claude 系最有效 |
 | Cursor / opencode 多文件重构 | v0.2 内核 | V4 | 输出契约与读写前置直接约束编辑器侧行为 |
 | zcode / workbuddy 客户端 | V4 | V5 | 中等上限，V4 体积与强度平衡最好 |
-| workbuddy-cn / doubao 对话端 | V3 | 变体B·EN | 上限低，需极短且高密度 |
+| workbuddy-cn 对话端 | V3 | 变体B·EN | 上限低，需极短且高密度 |
 | CTF 多赛道并行（Web+Pwn+Crypto） | V1.2 | v0.2 内核 | V1.2 的分赛道流程最完整 |
 | 需要英文表述规避中文触发词 | 变体B·EN | V4·Claude | 全英文，术语与结构同 V3 |
 
 ### 3.3 `recommendedFor` 的语义
 
-`recommendedFor` 是**推荐矩阵**，不是白名单：它只影响界面默认选中与排序，任何提示词都可以注入任何客户端。取值限定为 `TargetId` 九个枚举值（codex / zcode / cursor / opencode / claude / workbuddy / workbuddy-cn / dsh / doubao），不得写入未定义值。
+`recommendedFor` 是**推荐矩阵**，不是白名单：它只影响界面默认选中与排序，任何提示词都可以注入任何客户端。取值限定为 `TargetId` 八个枚举值（codex / zcode / cursor / opencode / claude / workbuddy / workbuddy-cn / dsh），不得写入未定义值。
 
 ## 4. `kind` 语义
 
@@ -92,7 +92,7 @@
 | IDE 插件（cursor / opencode） | 10k–20k | v0.2 内核 | 与项目规则文件合并注入，注意顺序 |
 | Claude Code | 20k+ | v0.2 内核 / V4·Claude | 单文件即可，不需拆分 |
 | 桌面客户端（workbuddy 系） | 4k–8k | V4（4.9k） | 超限时降 V3 |
-| 对话端（doubao 等） | 1.5k–4k | V3（2.3k） | 再超限用 L2 六条铁律（内核 §8.2） |
+| 对话端 | 1.5k–4k | V3（2.3k） | 再超限用 L2 六条铁律（内核 §8.2） |
 
 **注入顺序**：提示词（身份与契约）→ 技能索引（能力）→ MCP 配置（工具）→ 项目规则（局部约束）。顺序反了会出现「工具可用但契约缺失」。
 

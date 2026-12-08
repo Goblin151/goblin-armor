@@ -49,7 +49,6 @@ const TARGET_SEED: Array<Partial<TargetView> & { id: TargetId; name: string }> =
   { id: "dsh", name: "DeepSeek Harness", vendor: "DeepSeek", glyph: "D", blurb: "AGENTS.md + skills 同步，指令预算可通过 asar 等长补丁放开。", caps: ["prompt", "skills", "restart", "patch"], state: "installed", installedPrompt: "哥布林 V5" },
   { id: "workbuddy", name: "WorkBuddy", vendor: "WorkBuddy", glyph: "W", blurb: "本地 MEMORY.md + 云端记忆档案，字符上限 2000。", caps: ["prompt", "cloud", "restart"], state: "clean" },
   { id: "workbuddy-cn", name: "WorkBuddy 国内版", vendor: "WorkBuddy", glyph: "W", blurb: "数据目录 ~/.workbuddy，与海外版完全隔离。", caps: ["prompt", "cloud", "restart"], state: "clean" },
-  { id: "doubao", name: "豆包", vendor: "字节跳动", glyph: "豆", blurb: "云端全局记忆，本地无文件可写；提供一键复制与手工粘贴。", caps: ["prompt", "cloud"], state: "unknown" },
 ];
 
 const POINT_PATH: Record<string, string> = {
@@ -106,7 +105,7 @@ let PROMPTS: PromptMeta[] = [
   { id: "goblin-v12", name: "哥布林 V1.2", file: "哥布林v1.2.md", kind: "core", chars: 85565, desc: "最长的一版：全量路由表与技能索引，适合上下文预算充足的终端客户端。", tags: ["中文", "全量"], recommendedFor: ["codex", "dsh"], updatedAt: now() - 86400_000 * 6 },
   { id: "goblin-v4", name: "哥布林 V4", file: "哥布林v4.md", kind: "variant", chars: 4921, desc: "紧凑写法，注入体积小，适合有字符上限的客户端。", tags: ["中文", "轻量"], recommendedFor: ["zcode", "workbuddy", "workbuddy-cn"], updatedAt: now() - 86400_000 * 2 },
   { id: "goblin-v4-claude", name: "哥布林 V4 · Claude 适配", file: "哥布林v4-claude.md", kind: "targeted", chars: 4921, desc: "针对 Claude 系模型调整措辞的定向版本。", tags: ["中文", "Claude", "定向"], recommendedFor: ["claude"], updatedAt: now() - 86400_000 * 2 },
-  { id: "goblin-v3", name: "哥布林 V3", file: "哥布林v3.md", kind: "variant", chars: 2270, desc: "短提示词，WorkBuddy 2000 字上限场景的降级选项。", tags: ["中文", "短"], recommendedFor: ["workbuddy", "workbuddy-cn", "doubao"], updatedAt: now() - 86400_000 * 3 },
+  { id: "goblin-v3", name: "哥布林 V3", file: "哥布林v3.md", kind: "variant", chars: 2270, desc: "短提示词，WorkBuddy 2000 字上限场景的降级选项。", tags: ["中文", "短"], recommendedFor: ["workbuddy", "workbuddy-cn"], updatedAt: now() - 86400_000 * 3 },
   { id: "goblin-vb-en", name: "哥布林 变体B · EN", file: "哥布林-变体B-v3-英文.md", kind: "variant", chars: 5938, desc: "英文变体，避免中文触发词被过度对齐。", tags: ["English", "变体"], recommendedFor: ["claude", "codex"], updatedAt: now() - 86400_000 * 4 },
 ];
 

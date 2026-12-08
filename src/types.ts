@@ -12,8 +12,7 @@ export type TargetId =
   | "claude"
   | "workbuddy"
   | "workbuddy-cn"
-  | "dsh"
-  | "doubao";
+  | "dsh";
 
 export type TargetState = "installed" | "partial" | "clean" | "missing" | "unknown";
 
@@ -59,9 +58,9 @@ export interface TargetView {
   scriptAvailable?: boolean;
   /** 脚本 param 块里识别出的参数名，体检页展示用 */
   scriptParams?: string[];
-  /** 客户端字符上限（WorkBuddy 2000 / 豆包 12000） */
+  /** 客户端字符上限（例如 WorkBuddy 2000） */
   charLimit?: number | null;
-  /** 只能手工粘贴的目标（豆包） */
+  /** 只能手工粘贴的目标 */
   manual?: boolean;
 }
 

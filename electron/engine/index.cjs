@@ -344,7 +344,7 @@ function createEngine(options) {
     if (!target) return finish(false, "install", targetId, started, steps, runLog, "未知目标：" + targetId);
     if (target.manual) {
       push("读取指令正文", true, promptId);
-      push("云端记忆需手工写入", false, "豆包记忆在云端，本工具不直接改；请用「复制正文」后在客户端粘贴");
+      push("云端记忆需手工写入", false, "该目标的记忆保存在云端，本工具不直接改；请用「复制正文」后在客户端粘贴");
       return { ...finish(false, "install", targetId, started, steps, runLog, "该目标仅支持手工粘贴"), manual: true, promptId };
     }
 
@@ -358,7 +358,7 @@ function createEngine(options) {
       /*
         v0.3 主路径：交给原版 PowerShell 脚本注入。
         脚本里带着 v0.2 没有的东西 —— dsh-purge 插件部署、93 条宿主补丁、
-        技能库复制、shield 每轮重锁、每客户端的特殊处理（豆包走 CDP、ZCode 打系统提示词补丁…）。
+        技能库复制、shield 每轮重锁、每客户端的特殊处理（走 CDP 调试端口的、打系统提示词补丁的…）。
         引擎只负责：把载荷落成临时文件、编排参数、跑完回读校验。
       */
       if (target.script && runner.exists(target.script)) {
@@ -537,7 +537,7 @@ function createEngine(options) {
     const points = Array.isArray(target.points) ? target.points : [];
 
     /*
-      云端 / 手工目标（豆包这类）：本地根本没有可回读的文件，points 是空的。
+      云端 / 手工目标：本地根本没有可回读的文件，points 是空的。
       旧逻辑 checked.length === 0 直接判 false，于是「没有注入点」被当成「注入失败」，
       校验永远红。这里明确区分「不适用」与「失败」。
     */
