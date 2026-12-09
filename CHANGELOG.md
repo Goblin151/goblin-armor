@@ -14,6 +14,8 @@
   附件 `<slug>-v<版本>-<平台>-<架构>.zip`，全 ASCII
 - Release 标题 `哥布林破甲 v0.1.0` → `v0.1.0 · <一句话摘要>`；附件 `goblin-armor-0.1.0-win32-x64.zip`
   → `goblin-armor-v0.1.0-win32-x64.zip`（内容与 SHA256 不变）
+- tag `v0.1.0` 原先挂在 `desktop` 分支提交（`6885553`，该分支没有 `package.json`）上，
+  已改挂 `main` 的 0.1.0 提交，release 的 `target_commitish` 同步改为 `main`；附件未动
 - 新增 [docs/NAMING.md](docs/NAMING.md)：名称层级表、平台/架构写法、**冻结标识清单**、
   迁移记录、发布前自检命令
 - 仓库默认分支 `desktop` → `main`；`desktop` 转为归档参考分支（原 `desktop-v4.4`）
