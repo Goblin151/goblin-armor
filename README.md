@@ -1,6 +1,6 @@
 # 哥布林破甲
 
-> 代码版本 **v0.1.1**（ZCode 破甲对齐 v4.4，待出包）· 最新成品包 **v0.1.0** · Electron 44.9.1（Chromium 152）· 8 个客户端目标 · 289 个技能知识库
+> 当前版本 **v0.1.1**（ZCode 破甲对齐 v4.4）· Electron 44.9.1（Chromium 152）· 8 个客户端目标 · 289 个技能知识库
 > 支持手动定位：客户端装在非常规位置也能找到
 > 下载与版本规则见下方「下载」章节；仓库/分支/附件命名见 [docs/NAMING.md](docs/NAMING.md)
 
@@ -18,11 +18,12 @@
 
 | 版本 | 平台 | 附件 |
 |---|---|---|
-| [v0.1.0](https://github.com/Goblin151/goblin-armor/releases/tag/v0.1.0) | Windows x64 | `goblin-armor-v0.1.0-win32-x64.zip`，解压即用（Electron 44.9.1） |
+| [v0.1.1](https://github.com/Goblin151/goblin-armor/releases/tag/v0.1.1) | Windows x64 | `goblin-armor-v0.1.1-win32-x64.zip`，解压即用（**ZCode 破甲修复**） |
+| [v0.1.0](https://github.com/Goblin151/goblin-armor/releases/tag/v0.1.0) | Windows x64 | `goblin-armor-v0.1.0-win32-x64.zip`（ZCode 注入不完整，用 0.1.1） |
 | [v0.0.2](https://github.com/Goblin151/goblin-armor/releases/tag/v0.0.2) | Windows x64 / Linux x64 | 上一版，保留可用（修客户端检测 + 手动定位） |
 
-解压后目录是 `哥布林破甲-win32-x64/`，双击 `哥布林破甲.exe`（窗口标题「哥布林破甲」）。
-命名已规范到打包侧：**下一版构建起**产物目录为 `goblin-armor-v<版本>-<平台>-<架构>/`、可执行文件为 `goblin-armor.exe`，见 [docs/NAMING.md](docs/NAMING.md) §5 迁移记录；v0.1.x 及以前的包内仍是旧名。
+解压后目录是 `goblin-armor-v0.1.1-win32-x64/`，双击 `goblin-armor.exe`（窗口标题「哥布林破甲」）。
+命名按 [docs/NAMING.md](docs/NAMING.md) 执行（从 v0.1.1 起生效）：产物目录 `goblin-armor-v<版本>-<平台>-<架构>/`、可执行文件 `goblin-armor.exe`；v0.1.0 及以前的包内仍是旧的中文名。
 
 ### 版本说明
 
@@ -38,7 +39,7 @@ Releases 里作为历史对照（标题带「[归档]」），不再标 Latest�
 
 | 维度 | 现状 |
 |---|---|
-| 版本 | **v0.1.0**（顺序递增，不跳号） |
+| 版本 | **v0.1.1**（顺序递增，不跳号） |
 | 运行时 | Electron 44.9.1 / Chromium 152.0.7977.167，OSV 已知公告 **0** |
 | 客户端目标 | 8 个：`codex` `claude` `cursor` `zcode` `opencode` `dsh` `workbuddy` `workbuddy-cn` |
 | 注入方式 | 主路径走随包 PowerShell 脚本；脚本不可用时回退内置托管块 |
@@ -244,14 +245,14 @@ goblin-armor/
 
 | 分支 | 内容 |
 |---|---|
-| `main` | **主线**（本页），源码工程，出 Releases 成品包；版本从 v0.0.1 起，当前 **v0.1.0** |
+| `main` | **主线**（本页），源码工程，出 Releases 成品包；版本从 v0.0.1 起，当前 **v0.1.1** |
 | [`desktop`](../../tree/desktop) | **归档参考分支**（原 `desktop-v4.4`）：v4.4 便携版的 `resources`（codex-skills 59/63/107 三版、`lazy-pack`、`dsh-purge` 1.1.71-rc2.14.2 含 99 条补丁）+ 三包独立分发的技能合集（DSH 150 / Codex 106 / Codex 60）。不改功能，只作对照与回取 |
 
 两个分支无共同历史。v4.4 分支里没放 exe（188 MB×3）和 asar 备份（203 MB），只保留源码与资源。
 
 ## 版本历程
 
-> **当前是 v0.1.x 新线**（从 0.0.1 顺序递增，当前 v0.1.0）。下面是旧线（0.3.x – 0.5.x）的演进记录，只作背景；
+> **当前是 v0.1.x 新线**（从 0.0.1 顺序递增，当前 v0.1.1）。下面是旧线（0.3.x – 0.5.x）的演进记录，只作背景；
 > 每版完整改动见 [CHANGELOG.md](CHANGELOG.md)。
 
 ### 0.4.x · 载荷工程 + 注入判定修复
