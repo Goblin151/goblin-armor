@@ -32,6 +32,7 @@ function createTargets(ctx) {
       id: "codex",
       script: "install.ps1",
       scriptArgsRaw: { "-InjectAgents": true },
+      promptRequired: true,
       name: "Codex",
       vendor: "OpenAI",
       glyph: "C",
@@ -54,6 +55,7 @@ function createTargets(ctx) {
       id: "claude",
       script: "install-claude.ps1",
       scriptArgsRaw: { "-KnownPrompts": "@prompt" },
+      promptRequired: true,
       name: "Claude",
       vendor: "Anthropic",
       glyph: "A",
@@ -70,6 +72,7 @@ function createTargets(ctx) {
       id: "cursor",
       script: "install-cursor.ps1",
       scriptArgsRaw: {},
+      promptRequired: true,
       name: "Cursor",
       vendor: "Anysphere",
       glyph: "U",
@@ -88,7 +91,26 @@ function createTargets(ctx) {
     {
       id: "zcode",
       script: "install-zcode.ps1",
-      scriptArgsRaw: { "-PatchSystemPrompt": true },
+      /*
+        v4.4 桌面版对 ZCode 的调用是三件套：
+          -PatchSystemPrompt -SourcePrompt <载荷> -MemorySourcePrompt <载荷>
+
+        0.1.0 漏了 -MemorySourcePrompt。脚本拿不到就走回落
+        <脚本目录>/哥布林v1.2.md —— 而 0.1.x 的提示词已经挪进 resources/prompts/，
+        回落不到任何文件，于是「记忆源」和 u9o 系统提示词替换体都拿不到正文：
+        装完 AGENTS.md 里有一份载荷，但 ZCode 真正的破甲位（系统提示词）是空的。
+        这里按 v4.4 原样补齐，两份都用当前载荷。
+      */
+      scriptArgsRaw: {
+        "-PatchSystemPrompt": true,
+        "-MemorySourcePrompt": "@prompt",
+      },
+      // install-zcode.ps1 在分支之前就校验 -SourcePrompt，拿不到直接 throw。
+      // 卸载 / 还原这两条路径本来不带载荷，必须给兜底文件（v4.4 的 restoreMemoryArgs 同做法）。
+      promptRequired: true,
+      // v4.4 只认脚本退出码：脚本成功即成功，不再补写内置托管块。
+      // 补写会把 AGENTS.md 变成「脚本全文 + 托管块」两份内容，ZCode 照读，破甲被稀释。
+      strictScript: true,
       name: "ZCode",
       vendor: "ZCode",
       glyph: "Z",
@@ -107,6 +129,7 @@ function createTargets(ctx) {
       id: "opencode",
       script: "install-opencode.ps1",
       scriptArgsRaw: {},
+      promptRequired: true,
       name: "OpenCode",
       vendor: "OpenCode",
       glyph: "O",
@@ -123,6 +146,7 @@ function createTargets(ctx) {
       id: "dsh",
       script: "install-dsh.ps1",
       scriptArgsRaw: { "-KitRoot": "@resources/kit/lazy-pack" },
+      promptRequired: true,
       name: "DeepSeek Harness",
       vendor: "DeepSeek",
       glyph: "D",

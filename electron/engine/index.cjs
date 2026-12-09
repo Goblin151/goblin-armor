@@ -340,13 +340,31 @@ function createEngine(options) {
       return v;
     };
     const out = [];
-    // 载荷路径是共用的，不写进每个目标的 scriptArgsRaw；有 promptFile 就自动带上
-    if (promptFile) out.push("-SourcePrompt", expand(promptFile));
+    /*
+      载荷路径是共用的，不写进每个目标的 scriptArgsRaw；有 promptFile 就自动带上。
+
+      但卸载与还原这两条路径本来没有载荷（promptFile = null），而 install*.ps1 里的
+      zcode / codex / claude / cursor / opencode / dsh 在参数解析之后、任何分支之前
+      就校验 -SourcePrompt，拿不到直接 throw —— 表现是「卸载/还原」点下去只报一个失败，
+      文件一动没动。v4.4 的 restoreMemoryArgs 就是这么处理 zcode 的，这里按目标声明
+      （promptRequired）统一兜底，指向随包的内置完整版提示词。
+    */
+    let effectivePrompt = promptFile;
+    if (!effectivePrompt && target.promptRequired) {
+      const fallback = path.join(prompts.dirs.builtinDir, "哥布林v1.2.md");
+      if (f.exists(fallback)) effectivePrompt = fallback;
+    }
+    if (effectivePrompt) out.push("-SourcePrompt", expand(effectivePrompt));
     for (const [k, v] of Object.entries(raw)) {
       if (k.toLowerCase() === "-sourceprompt") continue; // 上面已加，避免重复
       if (v === false || v === null || v === undefined) continue;
       if (v === true) out.push(k);
-      else out.push(k, expand(v));
+      else {
+        const val = expand(v);
+        // 卸载/还原没有载荷时 @prompt 会展开成空串：宁可不传，也别传一个空值
+        if (val === "") continue;
+        out.push(k, val);
+      }
     }
     return out;
   }
@@ -491,7 +509,7 @@ function createEngine(options) {
           这样即使某个客户端的脚本对当前版本不适配（改了字段名/路径/结构），
           安装仍然能落地，而不是让用户看到「未找到完整注入」。
         */
-        if (res.ok && !verify.found) {
+        if (res.ok && !verify.found && !target.strictScript) {
           push("脚本未留下可识别内容", true, "改用内置托管块兜底写入");
           const payload = injectionPayload(target, prompt);
           if (payload.truncated) push("按字符上限截断", true, target.charLimit + " 字上限");
@@ -521,7 +539,14 @@ function createEngine(options) {
           return finish(true, "install", targetId, started, steps, runLog, undefined, verify);
         }
 
-        if (res.ok && verify.found) {
+        /*
+          strictScript 目标（zcode）按 v4.4 的口径判成功：脚本退出码 0 就算装上了。
+          它的注入本体写在 <ZCodeHome>/cli 里的 zcode.cjs 系统提示词和 v2/setting.json
+          记忆里，AGENTS.md 只是附带产物 —— 拿 AGENTS.md 回读不到内容就判失败，
+          会把装成功的 ZCode 报成失败（0.1.0 的误报来源之一）。
+        */
+        const okFinal = res.ok && (verify.found || !!target.strictScript);
+        if (res.ok && (verify.found || target.strictScript)) {
           const st = loadState();
           st.installs[targetId] = {
             promptId,
@@ -536,13 +561,13 @@ function createEngine(options) {
           };
           saveState({ installs: st.installs, lastPromptId: promptId });
         }
-        status("注入 " + target.name, res.ok && verify.found ? "ok" : "error");
+        status("注入 " + target.name, okFinal ? "ok" : "error");
         const err = !res.ok
           ? res.error || (res.timedOut ? "脚本超时" : "脚本退出码 " + res.code)
-          : !verify.found
+          : !okFinal
             ? "脚本执行成功但回读未找到注入内容"
             : undefined;
-        return finish(res.ok && verify.found, "install", targetId, started, steps, runLog, err, verify);
+        return finish(okFinal, "install", targetId, started, steps, runLog, err, verify);
       }
 
       // 回退路径：没有脚本时走内置的托管块写入（保持原有能力）
@@ -1067,6 +1092,8 @@ function createEngine(options) {
 
     bootstrap,
     targets: allTargets,
+    // 测试钩子：参数编排是纯函数，单测直接调它（不需要真的跑 PowerShell）
+    _internals: { buildScriptArgs, rawTargets: () => targets },
     // 手动定位：找不到软件时由用户指定注入点真实路径
     candidatePaths,
     setPointPath,

@@ -1,5 +1,39 @@
 # 变更记录
 
+## 0.1.1 · ZCode 破甲对齐 v4.4（2026-12-09）
+
+现象：0.1.0 装 ZCode，界面报成功，客户端的破甲不生效——AGENTS.md 里能看到载荷，
+但 ZCode 自己的系统提示词没被替换。
+
+脚本本身和 v4.4 是同一份（`install-zcode.ps1` 逐行对比只差一个历史技能目录名），
+问题全在引擎的参数编排上：
+
+| # | 0.1.0 | v4.4 | 后果 |
+|---|---|---|---|
+| 1 | 只传 `-SourcePrompt` | `-SourcePrompt` + `-MemorySourcePrompt` | 记忆源回落到 `<脚本目录>/哥布林v1.2.md`。0.1.x 把提示词挪进了 `resources/prompts/`，回落不到任何文件 → `[2/4] 记忆` 与 `[3/4] u9o 系统提示词替换` 拿不到正文，破甲位是空的 |
+| 2 | 脚本成功但 AGENTS.md 回读不到内容 → 判失败，或补写内置托管块 | 只认脚本退出码 | 要么把装好的报成失败，要么在脚本写好的 AGENTS.md 后面再叠一份托管块，ZCode 读到两份内容，破甲被稀释 |
+| 3 | 卸载/还原不带 `-SourcePrompt` | v4.4 的 `restoreMemoryArgs` 显式带 | 脚本在参数解析后、任何分支之前就校验提示词，拿不到直接 throw → 点「卸载/装回原始记忆」只看到一个失败，文件一动没动 |
+
+### 修复
+1. `targets.cjs`：zcode 的 `scriptArgsRaw` 补齐 `-MemorySourcePrompt: "@prompt"`，与 v4.4 的三件套
+   `-PatchSystemPrompt -SourcePrompt <载荷> -MemorySourcePrompt <载荷>` 一致。
+2. `targets.cjs`：zcode 标 `strictScript: true` —— 脚本退出码 0 即成功，不再补写内置托管块。
+3. `targets.cjs` + `index.cjs`：新增 `promptRequired`，覆盖 codex / claude / cursor / zcode /
+   opencode / dsh（这六个脚本都会在开头校验 `-SourcePrompt`）。卸载与还原自动带上兜底提示词
+   `resources/prompts/哥布林v1.2.md`。
+4. `index.cjs`：`buildScriptArgs` 不再把 `@prompt` 展开成空串传给脚本（空值会被 PowerShell 当成
+   显式传空，压掉脚本自身的回落逻辑）。
+5. 暴露 `_internals.buildScriptArgs / rawTargets` 作为测试钩子。
+
+### 测试
+新增 `tests/zcode-v44.test.mjs` 四个用例：参数三件套与取值、卸载/还原兜底、`strictScript` 标记、
+`promptRequired` 覆盖面。`node --test tests/`：49 个用例，48 通过；`package-smoke` 需要先
+`npm install`（它 require `@electron/asar`）。
+
+### 未做
+- 安装包未重出。下次 `npm run pack:win` 产出 `v0.1.1`；包内脚本与 v4.4 保持一致，无需改脚本。
+- 技能源：v4.4 在 v4 载荷下传 `-SkillsSource codex-skills-v4`，0.1.x 没有该目录，
+  沿用默认 `codex-skills`（121 个），技能条数不同但注入链路一致。
 ## 0.1.0 · 命名规范化 + 文档与发布清单对齐（2026-12-09）
 
 0.1.0 的便携包 2026-12-08 已发，但源码分支的 README、包名、产物命名还停在旧线
