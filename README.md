@@ -1,8 +1,9 @@
-# 哥布林破甲 · 桌面主线（desktop）
+# 哥布林破甲 · 归档参考分支（desktop）
 
-> **分支定位**：`desktop` 是当前**桌面版主线**（原 `desktop-v4.4`，2026-12-08 改名，内容未改），内容是便携壳的 `resources/` 与技能包合集。
-> 可安装的成品包在本仓库 **Releases**（`v0.0.x`，由 `main` 分支构建）；本分支不产出 exe/asar。
-> 需要可视化界面与新特性（手动定位、回读修复）请用 Releases；只需脚本与技能资源请直接取本分支。
+> **分支定位**：`desktop` 是**归档参考分支**（原 `desktop-v4.4`，2026-12-08 改名，内容未改），保存 v4.4 便携壳的 `resources/` 与技能包合集，只作对照与回取，不再加功能。
+> **主线是 [`main`](../../tree/main)**（源码工程，当前 v0.1.0），可安装的成品包在 **Releases** 由 `main` 构建；本分支不产出 exe/asar。
+> 需要可视化界面与新特性（手动定位、回读修复）请用 Releases；只需脚本与技能资源可直接取本分支。
+> 仓库 / 分支 / 附件命名见 [`docs/NAMING.md`](../../blob/main/docs/NAMING.md)（在 `main` 分支上维护）。
 
 ## 怎么跑起来
 
@@ -10,7 +11,7 @@
 
 | 你想做的事 | 怎么做 |
 |---|---|
-| **用图形界面**（推荐） | 去 [Releases](../../releases/latest) 下 `goblin-armor-v0.0.x-*-x64.zip`，解压即用 |
+| **用图形界面**（推荐） | 去 [Releases](../../releases/latest) 下 `goblin-armor-v0.1.0-win32-x64.zip`，解压即用（目录 `goblin-armor-v0.1.0-win32-x64/`，双击 `goblin-armor.exe`） |
 | **用本分支的脚本** | 拿一份 v4.4 便携壳（含 `哥布林破甲工具.exe` + dll），把本分支的 `desktop-portable/resources/` 覆盖进去 |
 | **只装技能** | 见 `skills-collection/使用说明.txt`，解压后把子目录复制进对应客户端的 `skills/` |
 
@@ -47,7 +48,7 @@ powershell -ExecutionPolicy Bypass -File .\resources\install-dsh.ps1 -SourceProm
 
 ---
 
-这个分支放的是 `main`（v0.3.0 重写版）之前在桌面上实际使用的两套东西，保留原样，方便对照与回取。
+这个分支放的是 `main`（重写版）之前在桌面上实际使用的两套东西，保留原样，方便对照与回取。
 
 | 目录 | 来源 | 说明 |
 |---|---|---|
@@ -67,7 +68,7 @@ powershell -ExecutionPolicy Bypass -File .\resources\install-dsh.ps1 -SourceProm
 
 ## 和 `main`（v0.3.0）的差别
 
-| 维度 | 这个分支（desktop，原 v4.4） | `main`（v0.3.0 重写版） |
+| 维度 | 这个分支（desktop，原 v4.4，归档） | `main`（当前 v0.1.x 源码工程） |
 |---|---|---|
 | 形态 | 便携目录，双击 exe | 源码工程，`npm install && npm run build` |
 | 注入本体 | 8 个 PowerShell 脚本 + `dsh-purge` 插件（**无 opencode 脚本**） | 9 个（多了 opencode） |
@@ -111,17 +112,17 @@ skills-collection/
 
 ## 与主分支的关系
 
-两个分支无共同历史（orphan），互相独立：
+两个分支无共同历史（orphan），互相独立；`main` 是仓库默认分支：
 
 ```bash
-git checkout main            # v0.3.0 源码工程
-git checkout desktop          # 这个分支（原 desktop-v4.4）
+git checkout main             # 主线：源码工程，出 Releases（当前 v0.1.0）
+git checkout desktop          # 这个分支：归档参考（原 desktop-v4.4）
 ```
 
 ## 备忘
 
 - `desktop-portable/resources/codex-skills*` 三个版本是**历史快照**。2026-12-08 已对超过 20 KB 的 SKILL.md 按章切 `references/`（详见下方「技能体积」），`main` 分支的 117 个技能同样处理过。
-- 便携版 exe 未入库。完整可运行包请取 [Releases](../../releases/latest)（`v0.0.x`，由 `main` 构建）；v4.4 壳的 exe 需从原机器取。
+- 便携版 exe 未入库。完整可运行包请取 [Releases](../../releases/latest)（当前 `v0.1.0`，由 `main` 构建）；v4.4 壳的 exe 需从原机器取。
 
 ## 技能体积（2026-12-08 整理）
 
