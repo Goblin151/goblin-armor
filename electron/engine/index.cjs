@@ -26,6 +26,7 @@ const { createPromptStore } = require("./prompts.cjs");
 const { createSkillStore } = require("./skills.cjs");
 const { createMcpStore } = require("./mcp.cjs");
 const { createPatchStore } = require("./patch.cjs");
+const { createDshInspector } = require("./dsh.cjs");
 const { runDoctor, exportReport } = require("./doctor.cjs");
 const { createWatcher } = require("./watch.cjs");
 const probe = require("./probe.cjs");
@@ -60,6 +61,7 @@ function createEngine(options) {
   const bus = new EventEmitter();
   const targets = createTargets({ home, platform, env });
   const mcpTargets = createMcpTargets({ home, platform, env });
+  const dsh = createDshInspector({ home, platform, env });
 
   const loadState = () => {
     const raw = f.readJson(stateFile, {});
@@ -462,6 +464,18 @@ function createEngine(options) {
     try {
       const prompt = prompts.read(promptId);
       push("读取指令", true, prompt.name + " · " + prompt.text.length + " 字");
+      /*
+        DSH 只有「插件模式」那张载荷会触发 dsh-purge（install-dsh.ps1 靠文件名里的
+        dsh-purge-plugin 判定），其它载荷只写 ~/.dsh/AGENTS.md，而 AGENTS.md 是
+        user 消息层 —— system prompt 一点没动。以前这种情况界面照样报成功。
+      */
+      if (targetId === "dsh" && promptId !== "dsh-purge-plugin") {
+        push(
+          "破甲未接管 system prompt",
+          true,
+          "当前选「" + prompt.name + "」→ 只写 ~/.dsh/AGENTS.md（user 消息层）。要接管 system prompt + 代码层，请选「dsh-purge 插件模式（破甲本体）」",
+        );
+      }
 
       /*
         v0.3 主路径：交给原版 PowerShell 脚本注入。
@@ -490,6 +504,17 @@ function createEngine(options) {
         });
 
         /*
+          DSH：脚本退出码不够。四件套（插件本体 / prompt-inject.md / profile 注册 /
+          宿主补丁）缺任何一件，模型那边都没变化，但脚本照样 exit 0。
+        */
+        let dshReady = null;
+        if (target.readiness === "dsh") {
+          const r = dsh.asSteps();
+          for (const st of r.steps) push(st.label, st.ok, st.detail);
+          dshReady = r.ready;
+        }
+
+        /*
           脚本退出码是主判据（对齐桌面 v4.4：脚本是唯一真相，引擎只调度+记状态）。
           回读只作信息补充：命中了就显示形态，没命中也不阻断——脚本成功即成功，
           没留下内容的由下面的兜底写入补，兜底也失败才算失败。
@@ -509,7 +534,7 @@ function createEngine(options) {
           这样即使某个客户端的脚本对当前版本不适配（改了字段名/路径/结构），
           安装仍然能落地，而不是让用户看到「未找到完整注入」。
         */
-        if (res.ok && !verify.found && !target.strictScript) {
+        if (res.ok && !verify.found && !target.strictScript && target.readiness !== "dsh") {
           push("脚本未留下可识别内容", true, "改用内置托管块兜底写入");
           const payload = injectionPayload(target, prompt);
           if (payload.truncated) push("按字符上限截断", true, target.charLimit + " 字上限");
@@ -545,7 +570,7 @@ function createEngine(options) {
           记忆里，AGENTS.md 只是附带产物 —— 拿 AGENTS.md 回读不到内容就判失败，
           会把装成功的 ZCode 报成失败（0.1.0 的误报来源之一）。
         */
-        const okFinal = res.ok && (verify.found || !!target.strictScript);
+        const okFinal = res.ok && (dshReady !== null ? dshReady : verify.found || !!target.strictScript);
         if (res.ok && (verify.found || target.strictScript)) {
           const st = loadState();
           st.installs[targetId] = {
@@ -565,7 +590,9 @@ function createEngine(options) {
         const err = !res.ok
           ? res.error || (res.timedOut ? "脚本超时" : "脚本退出码 " + res.code)
           : !okFinal
-            ? "脚本执行成功但回读未找到注入内容"
+            ? dshReady === false
+              ? "dsh-purge 四件套不齐（插件本体 / prompt-inject.md / profile 注册 / 宿主补丁），破甲未生效"
+              : "脚本执行成功但回读未找到注入内容"
             : undefined;
         return finish(okFinal, "install", targetId, started, steps, runLog, err, verify);
       }
@@ -992,6 +1019,29 @@ function createEngine(options) {
       steps.push({ title: "脚本落盘回读", ok: true, detail: v.note });
       runLog.push("[ok] 脚本落盘回读 — " + v.note);
     }
+    /*
+      DSH 的「校验」看的是破甲四件套，不是 AGENTS.md 里有没有块：
+      AGENTS.md 是 user 消息层，块在不在都不代表 system prompt 被接管。
+    */
+    if (target.readiness === "dsh") {
+      const r = dsh.asSteps();
+      for (const st of r.steps) {
+        steps.push({ title: st.label, ok: st.ok, detail: st.detail });
+        runLog.push((st.ok ? "[ok] " : "[miss] ") + st.label + " — " + st.detail);
+      }
+      log(r.ready ? "info" : "warn", targetId, "破甲就绪检查：" + (r.ready ? "四件套齐全" : "缺 " + r.missing.join("、")));
+      return finish(
+        r.ready,
+        "verify",
+        targetId,
+        started,
+        steps,
+        runLog,
+        r.ready ? undefined : "破甲未就绪：" + r.missing.join("、"),
+        { ...v, readiness: r },
+      );
+    }
+
     log(v.found ? "info" : "warn", targetId, "校验：" + (v.found ? (v.skipped ? "无需本地回读" : "注入完整") : "未找到完整注入"));
     return finish(v.found, "verify", targetId, started, steps, runLog, v.found ? undefined : "未找到完整注入", v);
   }
@@ -1092,6 +1142,8 @@ function createEngine(options) {
 
     bootstrap,
     targets: allTargets,
+    // DSH 破甲就绪检查（只读）：UI 可单独调它展示「四件套」状态
+    dshReadiness: () => dsh.inspect(),
     // 测试钩子：参数编排是纯函数，单测直接调它（不需要真的跑 PowerShell）
     _internals: { buildScriptArgs, rawTargets: () => targets },
     // 手动定位：找不到软件时由用户指定注入点真实路径

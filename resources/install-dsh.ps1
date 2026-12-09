@@ -6,6 +6,10 @@ param(
     # 指定则按「懒人包模式」部署：提示词取 <KitRoot>/materials/AGENTS.md，
     # 技能取 <KitRoot>/materials/skills，并附带 shield-protocol 与 prompt-inject 模板
     [string]$KitRoot,
+    # 破甲正文（写进 ~/.dsh/prompt-inject.md、由 dsh-purge 读进 system prompt 的那一份）。
+    # 与 -SourcePrompt 分开：-SourcePrompt 决定「走不走插件模式」，这个决定「插件读到的正文」。
+    # 不传则用包内 materials/prompt-inject.md 模板。
+    [string]$PurgePrompt,
     [switch]$Uninstall,
     # 只把注入的内容还原成原版（AGENTS.md / 懒人包文件），
     # 技能库与 install-state.json 一概不动。界面上的「装回原始记忆」按钮走这条路径。
@@ -332,12 +336,18 @@ function Install-KitFiles {
     if (Test-Path -LiteralPath $injectDst) {
         if (-not (Test-Path -LiteralPath $injectBak)) { Copy-Item -LiteralPath $injectDst -Destination $injectBak -Force }
     }
-    Copy-Item -LiteralPath $injectSrc -Destination $injectDst -Force
-    $deployed += 'prompt-inject.md'
+    if ($injectFromUser) {
+        # 用户指定了破甲正文：模板不落盘，交给 install-dsh-purge.ps1 -PromptFile（下面那一段）
+        Write-Host ("prompt-inject.md 交给用户载荷：" + (Split-Path -Leaf $injectFromUser))
+    } else {
+        Copy-Item -LiteralPath $injectSrc -Destination $injectDst -Force
+        $deployed += 'prompt-inject.md'
+    }
     if ((Test-Path -LiteralPath $injectCfg) -and -not (Test-Path -LiteralPath $cfgBak)) {
         Copy-Item -LiteralPath $injectCfg -Destination $cfgBak -Force
     }
-    $injectText = Read-Utf8 $injectSrc
+    # 模板库与 prompt-inject.md 必须同源，否则插件界面里显示的和实际注入的不是一份
+    $injectText = if ($injectFromUser) { Read-Utf8 $injectFromUser } else { Read-Utf8 $injectSrc }
     Set-PromptInjectConfig $injectCfg 'pojia-default' 'pojia' $injectText $true
     $deployed += 'dsh-prompt-inject.json'
     if ((Test-Path -LiteralPath $coffeeSrc) -and (Test-Path -LiteralPath $injectCfg)) {
@@ -396,6 +406,20 @@ function Remove-Skills([string[]]$SkillNames) {
 $requestedPrompt = $SourcePrompt
 $purgeMode = [bool]($requestedPrompt -match 'dsh-purge-plugin')
 if ($purgeMode) { Write-Host "模式：dsh-purge 插件注入（system prompt + 代码层）" }
+
+# 破甲正文：插件模式下，prompt-inject.md 决定模型看到的 system prompt。
+# 传了 -PurgePrompt 且它确实是一份载荷（不是那张 601 字符的模式说明）就用它；
+# 否则沿用包内模板 —— 这条通道以前只有 install-dsh-purge.ps1 支持，这里从没传过。
+$injectFromUser = $null
+if ($purgeMode -and -not [string]::IsNullOrWhiteSpace($PurgePrompt)) {
+    if (Test-Path -LiteralPath $PurgePrompt -PathType Leaf) {
+        if ($PurgePrompt -notmatch 'dsh-purge-plugin') {
+            $injectFromUser = (Resolve-Path -LiteralPath $PurgePrompt).Path
+        }
+    } else {
+        Write-Host ("-PurgePrompt 指向的文件不存在，改用包内模板：" + $PurgePrompt) -ForegroundColor Yellow
+    }
+}
 elseif ($requestedPrompt) { Write-Host "模式：AGENTS.md 规范注入（user 消息层）" }
 
 # 提示词来源：
@@ -630,7 +654,8 @@ if (-not (Test-Path -LiteralPath $purgePsExe)) { $purgePsExe = 'powershell.exe' 
 
 function Invoke-PurgeDeploy([string[]]$extraArgs, [string]$label) {
     $a = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $purgeScript)
-    if (-not [string]::IsNullOrWhiteSpace($DshHome)) { $a += @('-DshHome', $DshHome) }
+    # Start-Process 的 -ArgumentList 是按空格拼字符串，路径里带空格会被拆开 —— 自己加引号
+    if (-not [string]::IsNullOrWhiteSpace($DshHome)) { $a += @('-DshHome', ('"' + $DshHome + '"')) }
     if ($extraArgs) { $a += $extraArgs }
     $__t = [DateTime]::Now
     $proc = Start-Process -FilePath $purgePsExe -ArgumentList $a -Wait -PassThru -NoNewWindow
@@ -641,7 +666,9 @@ function Invoke-PurgeDeploy([string[]]$extraArgs, [string]$label) {
 if ($purgeAvailable) {
     Write-Host ''
     Write-Host '=== 注入 dsh-purge（system prompt 通道 + 代码层解锁） ==='
-    $__purgeCode = Invoke-PurgeDeploy @('-SkipApply') 'dsh-purge 部署'
+    $__purgeArgs = @('-SkipApply')
+    if ($injectFromUser) { $__purgeArgs += @('-PromptFile', ('"' + $injectFromUser + '"')) }
+    $__purgeCode = Invoke-PurgeDeploy $__purgeArgs 'dsh-purge 部署'
     if ($__purgeCode -ne 0) {
         throw ("dsh-purge 注入失败（exit=" + $__purgeCode + "）。破甲能力没有落地，安装中止。")
     }

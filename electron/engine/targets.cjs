@@ -7,10 +7,33 @@
   新增客户端 = 在这里加一条，不用碰 UI（UI 从 targets() 拿全部信息渲染）。
 */
 
+const fs = require("node:fs");
 const path = require("node:path");
 
 function join(...parts) {
   return path.join(...parts);
+}
+
+/**
+  DSH 只读「工作目录里的 AGENTS.md」，`~/.dsh/AGENTS.md` 是 DSH 自己那层用户消息，
+  不是它启动会话时扫的那份。DSH 会把最近一次会话的工作目录写进
+  `~/.dsh/dsh-purge/last-cwd.txt` —— 拿它定位真正被读的那份文件。
+
+  只做读：拿不到（没装插件、文件被删、目录不存在）就返回 null，注册表照旧只有
+  `~/.dsh/AGENTS.md` 一个注入点。
+*/
+function dshWorkspaceDir(home) {
+  try {
+    const stamp = join(home, ".dsh", "dsh-purge", "last-cwd.txt");
+    const cwd = String(fs.readFileSync(stamp, "utf8")).trim();
+    if (!cwd) return null;
+    if (!fs.statSync(cwd).isDirectory()) return null;
+    // 工作目录正好是 ~/.dsh 本身时，和工作区注入点是同一个文件，不要重复
+    if (path.resolve(cwd) === path.resolve(join(home, ".dsh"))) return null;
+    return cwd;
+  } catch {
+    return null;
+  }
 }
 
 function createTargets(ctx) {
@@ -145,8 +168,24 @@ function createTargets(ctx) {
     {
       id: "dsh",
       script: "install-dsh.ps1",
-      scriptArgsRaw: { "-KitRoot": "@resources/kit/lazy-pack" },
+      scriptArgsRaw: {
+        "-KitRoot": "@resources/kit/lazy-pack",
+        /*
+          破甲正文通道：install-dsh.ps1 用它决定 prompt-inject.md 写什么（插件读的就是它）。
+          传当前载荷；若当前载荷是那张 dsh-purge-plugin.md 模式说明，脚本会自己忽略、改用包内模板。
+          以前 install-dsh-purge.ps1 的 -PromptFile 通路从来没被调用过，等于「界面选什么正文都一样」。
+        */
+        "-PurgePrompt": "@prompt",
+      },
       promptRequired: true,
+      /*
+        DSH 的破甲生效判据不是 AGENTS.md：DSH 读的是「工作目录里的 AGENTS.md」，
+        ~/.dsh/AGENTS.md 只是 user 消息层的补充。真正接管 system prompt 的是
+        dsh-purge 插件 + ~/.dsh/prompt-inject.md + profile 的 cordis.patch.yml insert
+        + 宿主补丁 applied.json。所以这个目标按「四件套是否齐全」判成功，
+        见 engine/dsh.cjs。
+      */
+      readiness: "dsh",
       name: "DeepSeek Harness",
       vendor: "DeepSeek",
       glyph: "D",
@@ -155,7 +194,15 @@ function createTargets(ctx) {
         "DeepSeek Harness 的 AGENTS.md 有字节预算上限，超长会被截断；可用「深度补丁」放开。",
       ],
       caps: ["prompt", "skills", "restart", "patch"],
-      points: [{ key: "agents", label: MARK_KEYS.agents, file: join(home, ".dsh", "AGENTS.md"), kind: "md" }],
+      points: (() => {
+        const points = [{ key: "agents", label: MARK_KEYS.agents, file: join(home, ".dsh", "AGENTS.md"), kind: "md" }];
+        const ws = dshWorkspaceDir(home);
+        if (ws) {
+          // 规范模式的真正落点：DSH 启动会话时扫的就是这个文件
+          points.push({ key: "workspace", label: "工作区 AGENTS.md（DSH 实际读取）", file: join(ws, "AGENTS.md"), kind: "md" });
+        }
+        return points;
+      })(),
       skillsDir: join(home, ".dsh", "skills"),
       processes: ["DeepSeek Harness.exe", "dsh"],
       launch: "dsh",

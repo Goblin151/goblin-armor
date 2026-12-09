@@ -1,5 +1,70 @@
 # 变更记录
 
+## 0.1.2 · DSH 破甲：判据、落点、正文通道（2026-12-09）
+
+DSH 是唯一走「插件模式」的目标 —— 破甲不是往文件里写一段字，而是四件东西同时成立：
+
+| 件 | 路径 | 缺了会怎样 |
+|---|---|---|
+| 插件本体 | `~/.dsh/plugins/dsh-purge/`（1.1.71-rc2.14.2） | profile 的 `file:` 依赖解析不到，cordis 加载报错 |
+| 注入正文 | `~/.dsh/prompt-inject.md` | 插件读不到正文，system prompt 一点不变 |
+| profile 注册 | `~/.dsh/profiles/<name>/cordis.patch.yml` 的 `insert: dsh-purge` | 插件在盘上但没挂上 |
+| 宿主补丁 | `~/.dsh/dsh-purge/applied.json` | 只有 system prompt 生效，代码层解锁全无 |
+
+0.1.1 及以前，引擎只回读 `~/.dsh/AGENTS.md` 里有没有块 —— 而 DSH 读的是**工作目录里的** AGENTS.md，
+`~/.dsh/AGENTS.md` 是它自己那层用户消息。于是三种哑火同时存在：
+
+| 现象 | 真因 |
+|---|---|
+| 装完显示成功，模型那边没变化 | 四件套缺件，脚本仍 `exit 0`，回读又查错了文件 |
+| 选了 V9-A / V8 载荷，行为还是老一套 | 只有文件名匹配 `dsh-purge-plugin` 才走插件模式；其它载荷只写 `~/.dsh/AGENTS.md`，system prompt 没动 |
+| 规范模式写了 AGENTS.md，DSH 当没看见 | 落点不是 DSH 扫描的那份（工作区 vs `~/.dsh`） |
+
+### 优化
+1. **新增 `engine/dsh.cjs`**：就绪检查逐件报 —— 插件版本 · `prompt-inject.md`（字节 + 首行）·
+   profile 注册（按 profile 逐个列，缺哪个说哪个）· 宿主补丁 `applied.json`。
+   `install` 与 `verify` 都把它落成步骤；`verify` 的结论改为「四件套齐全」。
+2. **成功判定换成四件套**：DSH 不再以 AGENTS.md 回读判成败，也不再补写内置托管块
+   （往 DSH 不读的文件里写块只会制造垃圾）。
+3. **载荷选择提示**：dsh 目标选了非插件模式载荷时，步骤里直接写明
+   「只写 AGENTS.md（user 消息层），system prompt 未接管」。
+4. **补一个注入点**：`工作区 AGENTS.md（DSH 实际读取）`。位置取自 DSH 自己记录的
+   `~/.dsh/dsh-purge/last-cwd.txt`，目录存在才加，卸载时一并摘除。
+5. **打通破甲正文通道**：`install-dsh-purge.ps1` 一直支持 `-PromptFile`（写进 `prompt-inject.md`），
+   但 `install-dsh.ps1` 从来没传过 —— 等于「界面选什么正文都一样」。现在：
+
+   ```powershell
+   # 插件模式（system prompt + 代码层）带上自定义正文
+   powershell -File install-dsh.ps1 -SourcePrompt <路径含 dsh-purge-plugin 的字样> `
+              -PurgePrompt .\resources\prompts\哥布林v9-A-硬规则.md -KitRoot .\resources\kit\lazy-pack
+   ```
+   - `-SourcePrompt` 决定走不走插件模式（保持 v4.4 的判定，路径里要含 `dsh-purge-plugin`）
+   - `-PurgePrompt` 决定插件读到的正文；不传或传的是那张模式说明时，仍用包内模板
+   - 模板库 `dsh-prompt-inject.json` 与 `prompt-inject.md` 现在同源
+   - `Start-Process -ArgumentList` 是拼字符串，带空格的路径自己加引号（payload 落在
+     `%APPDATA%\哥布林破甲\payloads\` 下，用户名带空格时会被拆开）
+6. **对外暴露 `dshReadiness()`**，UI 可以直接把四件套状态画出来。
+
+### 本机实测（这台 DSH 就是破甲跑着的那台）
+```
+✔ 插件本体 ~/.dsh/plugins/dsh-purge — dsh-purge 1.1.71-rc2.14.2 · client.js 487 KB
+✔ 注入正文 ~/.dsh/prompt-inject.md — 24.5 KB · 首行：<|im_start|>system:<project_instructions>
+✔ profile 注册 — headless、web 已注册
+✔ 宿主补丁 — 1.1.71-rc2.14.2 · apply:1.1.71-rc2.14.2
+```
+
+### 测试
+新增 `tests/dsh-readiness.test.mjs` 9 个用例：四件套齐全 / 逐项缺失（plugin、inject、profiles、
+applied）/ 多 profile 报 partial / 工作区探测与注入点 / 引擎透出。全量 66 用例：58 通过、
+8 跳过（PowerShell 用例，Windows 上才跑）。
+
+### 未做 / 已知
+- `install-dsh-purge.ps1` 的 `Resolve-ProfileDir` 仍只解析**一个** profile（desktop > web > 第一个
+  带 package.json 的）。多 profile 只注册其一，readiness 会把没注册的报成 partial，
+  但要让它们都生效得改脚本里的注册循环 —— 这次没动，避免在没实机回归的情况下改注入主逻辑。
+- 界面还没有「破甲正文」选择器，`-PurgePrompt` 目前从命令行用（引擎已把它接上：当前载荷是
+  模式说明时会被脚本忽略，行为与 0.1.1 一致）。
+- `~/.dsh/AGENTS.md` 仍保留为注入点之一（DSH 的用户消息层），但不再作为成功判据。
 ## 0.1.1 · ZCode 破甲对齐 v4.4（2026-12-09）
 
 现象：0.1.0 装 ZCode，界面报成功，客户端的破甲不生效——AGENTS.md 里能看到载荷，
