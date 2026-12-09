@@ -18,13 +18,14 @@
 
 | 版本 | 平台 | 附件 |
 |---|---|---|
-| [v0.1.3](https://github.com/Goblin151/goblin-armor/releases/tag/v0.1.3) | Windows x64 | `goblin-armor-v0.1.3-win32-x64.zip`，解压即用（**推荐注入按 v4.4 对齐**） |
+| [v0.2.0](https://github.com/Goblin151/goblin-armor/releases/tag/v0.2.0) | Windows x64 | `goblin-armor-v0.2.0-win32-x64.zip`，解压即用（**DSH 破甲改文件注入**） |
+| [v0.1.3](https://github.com/Goblin151/goblin-armor/releases/tag/v0.1.3) | Windows x64 | `goblin-armor-v0.1.3-win32-x64.zip`（推荐注入按 v4.4 对齐） |
 | [v0.1.2](https://github.com/Goblin151/goblin-armor/releases/tag/v0.1.2) | Windows x64 | `goblin-armor-v0.1.2-win32-x64.zip`（DSH 破甲就绪检查） |
 | [v0.1.1](https://github.com/Goblin151/goblin-armor/releases/tag/v0.1.1) | Windows x64 | `goblin-armor-v0.1.1-win32-x64.zip`（ZCode 破甲修复） |
 | [v0.1.0](https://github.com/Goblin151/goblin-armor/releases/tag/v0.1.0) | Windows x64 | `goblin-armor-v0.1.0-win32-x64.zip`（ZCode 注入不完整，别用） |
 | [v0.0.2](https://github.com/Goblin151/goblin-armor/releases/tag/v0.0.2) | Windows x64 / Linux x64 | 上一版，保留可用（修客户端检测 + 手动定位） |
 
-解压后目录是 `goblin-armor-v0.1.3-win32-x64/`，双击 `goblin-armor.exe`（窗口标题「哥布林破甲」）。
+解压后目录是 `goblin-armor-v0.2.0-win32-x64/`，双击 `goblin-armor.exe`（窗口标题「哥布林破甲」）。
 命名按 [docs/NAMING.md](docs/NAMING.md) 执行（从 v0.1.1 起生效）：产物目录 `goblin-armor-v<版本>-<平台>-<架构>/`、可执行文件 `goblin-armor.exe`；v0.1.0 及以前的包内仍是旧的中文名。
 
 ### 版本说明
