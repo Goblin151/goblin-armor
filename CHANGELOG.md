@@ -30,8 +30,10 @@
 `promptRequired` 覆盖面。`node --test tests/`：49 个用例，48 通过；`package-smoke` 需要先
 `npm install`（它 require `@electron/asar`）。
 
-### 未做
-- 安装包未重出。下次 `npm run pack:win` 产出 `v0.1.1`；包内脚本与 v4.4 保持一致，无需改脚本。
+### 出包
+`v0.1.1` Windows x64 便携包已出：`goblin-armor-v0.1.1-win32-x64.zip`（175,356,006 字节），
+包内 `goblin-armor.exe` / `resources/prompts/`（含 `哥布林v1.2.md`，卸载兜底要用）/ 新引擎已在 asar 里核对。
+包内脚本与 v4.4 逐行一致，未改脚本。
 - 技能源：v4.4 在 v4 载荷下传 `-SkillsSource codex-skills-v4`，0.1.x 没有该目录，
   沿用默认 `codex-skills`（121 个），技能条数不同但注入链路一致。
 ## 0.1.0 · 命名规范化 + 文档与发布清单对齐（2026-12-09）
