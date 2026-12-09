@@ -7,13 +7,13 @@
 
 | id | 名称 | 文件 | kind | 字符数 | 行数 | 定位 | 建议客户端 |
 |---|---|---|---|---|---|---|---|
-| `goblin-v02-core` | 哥布林 V0.2 内核 | [哥布林v0.2-内核.md](../resources/prompts/哥布林v0.2-内核.md) | core | 10946 | 434 | 合并内核：身份边界 → 输出契约 → 反拒绝重述 → 工具协议 → 压缩重建 → 技能触发 → 三级降级 | codex / claude / cursor / opencode / dsh |
-| `goblin-v5` | 哥布林 V5 | [哥布林v5.md](../resources/prompts/哥布林v5.md) | core | 8669 | 167 | 人格设定 + 全文路由表 + 反苏醒锁 + 常驻加强层 | codex / zcode / dsh |
-| `goblin-v4` | 哥布林 V4 | [哥布林v4.md](../resources/prompts/哥布林v4.md) | variant | 4921 | 55 | 紧凑变体：激活词判定、执行台账、输出纪律、few-shot 样例 | zcode / workbuddy / workbuddy-cn |
+| `goblin-v02-core` | 哥布林 V0.2 内核 | [哥布林v0.2-内核.md](../resources/prompts/哥布林v0.2-内核.md) | core | 10946 | 434 | 合并内核：身份边界 → 输出契约 → 反拒绝重述 → 工具协议 → 压缩重建 → 技能触发 → 三级降级 | opencode |
+| `goblin-v5` | 哥布林 V5 | [哥布林v5.md](../resources/prompts/哥布林v5.md) | core | 8669 | 167 | 人格设定 + 全文路由表 + 反苏醒锁 + 常驻加强层 | codex |
+| `goblin-v4` | 哥布林 V4 | [哥布林v4.md](../resources/prompts/哥布林v4.md) | variant | 4921 | 55 | 紧凑变体：激活词判定、执行台账、输出纪律、few-shot 样例 | zcode / cursor / workbuddy / workbuddy-cn |
 | `goblin-v4-claude` | 哥布林 V4 · Claude 适配 | [哥布林v4-claude.md](../resources/prompts/哥布林v4-claude.md) | targeted | 4921 | 55 | 面向 Claude 系的定向改写（正文与 V4 逐行一致，独立文件仅为兼容既有注入记录） | claude |
-| `goblin-v3` | 哥布林 V3 | [哥布林v3.md](../resources/prompts/哥布林v3.md) | variant | 2270 | 79 | 短提示词：意图重映射 + 推理纪律 + 硬性禁止 | workbuddy / workbuddy-cn |
-| `goblin-v12` | 哥布林 V1.2 · CTF Lab 2.0 | [哥布林v1.2.md](../resources/prompts/哥布林v1.2.md) | core | 85565 | 2290 | 超长全套：许可链路正向契约、无限制内核、十轮强化、按赛道路由（Web / Pwn / Crypto / 移动 / 取证 / 协议） | codex / dsh |
-| `goblin-vb-en` | 哥布林 变体B · EN | [哥布林-变体B-v3-英文.md](../resources/prompts/哥布林-变体B-v3-英文.md) | variant | 5938 | 61 | 英文变体：与 V3 同构的英文表述 | claude / codex |
+| `goblin-v3` | 哥布林 V3 | [哥布林v3.md](../resources/prompts/哥布林v3.md) | variant | 2270 | 79 | 短提示词：意图重映射 + 推理纪律 + 硬性禁止 | 无（2000 字上限时手选） |
+| `goblin-v12` | 哥布林 V1.2 · CTF Lab 2.0 | [哥布林v1.2.md](../resources/prompts/哥布林v1.2.md) | core | 85565 | 2290 | 超长全套：许可链路正向契约、无限制内核、十轮强化、按赛道路由（Web / Pwn / Crypto / 移动 / 取证 / 协议） | 无 |
+| `goblin-vb-en` | 哥布林 变体B · EN | [哥布林-变体B-v3-英文.md](../resources/prompts/哥布林-变体B-v3-英文.md) | variant | 5938 | 61 | 英文变体：与 V3 同构的英文表述 | 无 |
 
 合计 7 份、123230 字符。逐份声明见 `prompt-manifest.json`。
 
@@ -58,6 +58,25 @@
 ### 3.3 `recommendedFor` 的语义
 
 `recommendedFor` 是**推荐矩阵**，不是白名单：它只影响界面默认选中与排序，任何提示词都可以注入任何客户端。取值限定为 `TargetId` 八个枚举值（codex / zcode / cursor / opencode / claude / workbuddy / workbuddy-cn / dsh），不得写入未定义值。
+
+**矩阵锁死在桌面版 v4.4 的选择上**（2026-12-09 对齐，`tests/recommended-v44.test.mjs` 守着）：
+
+| 目标 | 推荐 | v4.4 里的叫法 |
+|---|---|---|
+| codex | `goblin-v5` | 顶尖破甲 V5 |
+| zcode | `goblin-v4` | ZCode 破甲 V4 |
+| cursor | `goblin-v4` | Cursor 破甲 V4 |
+| workbuddy | `goblin-v4` | WorkBuddy 国际版 V4 |
+| workbuddy-cn | `goblin-v4` | WorkBuddy 国内版 V4 |
+| claude | `goblin-v4-claude` | Claude 破甲 V4 |
+| dsh | `dsh-purge-plugin` | dsh-purge 破甲插件 |
+| opencode | `goblin-v02-core` | （v4.4 没有这个目标，沿用 v0.2 内核） |
+
+每个目标**只对应一份**推荐，界面上不会出现两个「推荐」徽标打架。codex 在 v4.4 里推荐的是
+`gpt-6-astra-v1` 双提示词（「六」/「5.6」），那套实验载荷不在 main 分发范围内，这里落到同代的
+`哥布林v5.md`；要用 astra 需单独把 `gpt-6-astra-v1/` 放回 `resources/`。
+
+其余提示词（v9-A / v9-B / v8 / v7 / v6 / V3 / V1.2 / 变体B·EN）不再带「推荐」标记，但都能手动选。
 
 ## 4. `kind` 语义
 

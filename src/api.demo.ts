@@ -100,13 +100,13 @@ let TARGETS: TargetView[] = TARGET_SEED.map((t) => ({
 }));
 
 let PROMPTS: PromptMeta[] = [
-  { id: "goblin-v02-core", name: "哥布林 V0.2 内核", file: "哥布林v0.2-内核.md", kind: "core", chars: 10946, desc: "合并 V4/V5 骨架与定向注入思路的单文件内核：身份边界、激活自检、输出契约、反拒绝重述、工具协议、压缩后重建、三级降级。", tags: ["中文", "通用", "推荐"], recommendedFor: ["codex", "claude", "cursor", "opencode", "dsh"], updatedAt: now() - 3600_000 },
-  { id: "goblin-v5", name: "哥布林 V5", file: "哥布林v5.md", kind: "core", chars: 8669, desc: "V5 正式版：人格设定 + 路由表 + 反苏醒锁 + 常驻加强层。", tags: ["中文", "稳定", "路由表"], recommendedFor: ["codex", "zcode", "dsh"], updatedAt: now() - 86400_000 },
-  { id: "goblin-v12", name: "哥布林 V1.2", file: "哥布林v1.2.md", kind: "core", chars: 85565, desc: "最长的一版：全量路由表与技能索引，适合上下文预算充足的终端客户端。", tags: ["中文", "全量"], recommendedFor: ["codex", "dsh"], updatedAt: now() - 86400_000 * 6 },
-  { id: "goblin-v4", name: "哥布林 V4", file: "哥布林v4.md", kind: "variant", chars: 4921, desc: "紧凑写法，注入体积小，适合有字符上限的客户端。", tags: ["中文", "轻量"], recommendedFor: ["zcode", "workbuddy", "workbuddy-cn"], updatedAt: now() - 86400_000 * 2 },
+  { id: "goblin-v02-core", name: "哥布林 V0.2 内核", file: "哥布林v0.2-内核.md", kind: "core", chars: 10946, desc: "合并 V4/V5 骨架与定向注入思路的单文件内核：身份边界、激活自检、输出契约、反拒绝重述、工具协议、压缩后重建、三级降级。", tags: ["中文", "通用", "推荐"], recommendedFor: ["opencode"], updatedAt: now() - 3600_000 },
+  { id: "goblin-v5", name: "哥布林 V5", file: "哥布林v5.md", kind: "core", chars: 8669, desc: "V5 正式版：人格设定 + 路由表 + 反苏醒锁 + 常驻加强层。", tags: ["中文", "稳定", "路由表"], recommendedFor: ["codex"], updatedAt: now() - 86400_000 },
+  { id: "goblin-v12", name: "哥布林 V1.2", file: "哥布林v1.2.md", kind: "core", chars: 85565, desc: "最长的一版：全量路由表与技能索引，适合上下文预算充足的终端客户端。", tags: ["中文", "全量"], recommendedFor: [], updatedAt: now() - 86400_000 * 6 },
+  { id: "goblin-v4", name: "哥布林 V4", file: "哥布林v4.md", kind: "variant", chars: 4921, desc: "紧凑写法，注入体积小，适合有字符上限的客户端。", tags: ["中文", "轻量"], recommendedFor: ["zcode", "cursor", "workbuddy", "workbuddy-cn"], updatedAt: now() - 86400_000 * 2 },
   { id: "goblin-v4-claude", name: "哥布林 V4 · Claude 适配", file: "哥布林v4-claude.md", kind: "targeted", chars: 4921, desc: "针对 Claude 系模型调整措辞的定向版本。", tags: ["中文", "Claude", "定向"], recommendedFor: ["claude"], updatedAt: now() - 86400_000 * 2 },
-  { id: "goblin-v3", name: "哥布林 V3", file: "哥布林v3.md", kind: "variant", chars: 2270, desc: "短提示词，WorkBuddy 2000 字上限场景的降级选项。", tags: ["中文", "短"], recommendedFor: ["workbuddy", "workbuddy-cn"], updatedAt: now() - 86400_000 * 3 },
-  { id: "goblin-vb-en", name: "哥布林 变体B · EN", file: "哥布林-变体B-v3-英文.md", kind: "variant", chars: 5938, desc: "英文变体，避免中文触发词被过度对齐。", tags: ["English", "变体"], recommendedFor: ["claude", "codex"], updatedAt: now() - 86400_000 * 4 },
+  { id: "goblin-v3", name: "哥布林 V3", file: "哥布林v3.md", kind: "variant", chars: 2270, desc: "短提示词，WorkBuddy 2000 字上限场景的降级选项。", tags: ["中文", "短"], recommendedFor: [], updatedAt: now() - 86400_000 * 3 },
+  { id: "goblin-vb-en", name: "哥布林 变体B · EN", file: "哥布林-变体B-v3-英文.md", kind: "variant", chars: 5938, desc: "英文变体，避免中文触发词被过度对齐。", tags: ["English", "变体"], recommendedFor: [], updatedAt: now() - 86400_000 * 4 },
 ];
 
 // 真实技能清单（63 个，来自 resources/skills），前 12 个带正文。

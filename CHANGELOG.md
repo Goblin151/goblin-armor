@@ -1,5 +1,41 @@
 # 变更记录
 
+## 0.1.3 · 推荐注入按桌面版 v4.4 对齐（2026-12-09）
+
+「推荐」以前是散的：DSH 有 6 份载荷都标着推荐，codex 一份都没有，zcode 同时推荐 V5 和 V4。
+界面的取法是 `prompts.find(p => p.recommendedFor.includes(targetId))` —— 谁先出现在清单里谁生效，
+于是同一台机器上「打开卡片默认选中的版本」和 v4.4 对不上，装出来的强度也就不一样。
+
+按 v4.4 桌面版每个目标页顶上那条 recommended 重排（每目标唯一）：
+
+| 目标 | 推荐 | v4.4 里的叫法 |
+|---|---|---|
+| codex | `goblin-v5` | 顶尖破甲 V5 |
+| zcode | `goblin-v4` | ZCode 破甲 V4 |
+| cursor | `goblin-v4` | Cursor 破甲 V4 |
+| claude | `goblin-v4-claude` | Claude 破甲 V4 |
+| workbuddy | `goblin-v4` | WorkBuddy 国际版 V4 |
+| workbuddy-cn | `goblin-v4` | WorkBuddy 国内版 V4 |
+| dsh | `dsh-purge-plugin` | dsh-purge 破甲插件 |
+| opencode | `goblin-v02-core` | （v4.4 没有这个目标，沿用 v0.2 内核） |
+
+其余（v9-A / v9-B / v8 / v7 / v6 / V3 / V1.2 / 变体B·EN）取消「推荐」标记，仍可手动选。
+
+### 改动
+- `resources/prompt-manifest.json`：`recommendedFor` 重排成上面的矩阵，`tags` 里的「推荐」同步清理
+  （不再出现「标着推荐但 recommendedFor 是空」的自相矛盾）
+- `src/api.demo.ts`：开发模式的 demo 数据跟着改，`npm run dev` 里看到的与打包版一致
+- `docs/PROMPT-LIBRARY.md`：总览表的「建议客户端」列换成新矩阵，3.3 节补上对照表与 codex 的例外说明
+- 新增 `tests/recommended-v44.test.mjs`：锁住矩阵、锁住「每目标唯一」、锁住 tags 与 recommendedFor 一致，
+  并用引擎真实读一遍清单确认 UI 取不到第二份
+
+### codex 的例外
+v4.4 的 codex 推荐是 `gpt-6-astra-v1` 双提示词（界面上的「六」/「5.6」），那套实验载荷不在 main 的
+分发范围内，所以落到同代的 `哥布林v5.md`。要用 astra 得把 `gpt-6-astra-v1/` 放回 `resources/`，
+v4.4 的 `install.ps1` 那条 `-NoSkills` 分支还在（`ASTRA_PROMPTS` 已不在 main 引擎里）。
+
+### 测试
+`node --test tests/*.test.mjs`：69 用例，61 通过、8 跳过（PowerShell 用例在 Windows 才跑）、0 失败。
 ## 0.1.2 · DSH 破甲：判据、落点、正文通道（2026-12-09）
 
 DSH 是唯一走「插件模式」的目标 —— 破甲不是往文件里写一段字，而是四件东西同时成立：

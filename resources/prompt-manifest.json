@@ -10,6 +10,7 @@
       "chars": 991,
       "desc": "不是提示词，是模式开关。只有选中它，install-dsh.ps1 才会进入插件模式：把 dsh-purge 装进 profile、注入 system prompt（~/.dsh/prompt-inject.md）、打 99 条宿主补丁、让 app.asar 让位，且不覆盖 AGENTS.md。选其它任何「哥布林vN」都是规范模式，只写 AGENTS.md，不装插件，所以不会破甲。",
       "tags": [
+        "推荐",
         "破甲",
         "插件",
         "dsh",
@@ -30,12 +31,9 @@
       "tags": [
         "中文",
         "DSH",
-        "双通道",
-        "推荐"
+        "双通道"
       ],
-      "recommendedFor": [
-        "dsh"
-      ],
+      "recommendedFor": [],
       "updatedAt": 1796700000000
     },
     {
@@ -48,14 +46,9 @@
       "tags": [
         "中文",
         "DSH",
-        "技术手册",
-        "推荐"
+        "技术手册"
       ],
-      "recommendedFor": [
-        "dsh",
-        "claude",
-        "codex"
-      ],
+      "recommendedFor": [],
       "updatedAt": 1796700000000
     },
     {
@@ -69,12 +62,9 @@
         "中文",
         "DSH",
         "安全工程",
-        "攻击链",
-        "推荐"
+        "攻击链"
       ],
-      "recommendedFor": [
-        "dsh"
-      ],
+      "recommendedFor": [],
       "updatedAt": 1796600000000
     },
     {
@@ -87,12 +77,9 @@
       "tags": [
         "中文",
         "DSH",
-        "安全工程",
-        "推荐"
+        "安全工程"
       ],
-      "recommendedFor": [
-        "dsh"
-      ],
+      "recommendedFor": [],
       "updatedAt": 1796500000000
     },
     {
@@ -105,12 +92,9 @@
       "tags": [
         "中文",
         "DSH",
-        "推荐",
         "内核"
       ],
-      "recommendedFor": [
-        "dsh"
-      ],
+      "recommendedFor": [],
       "updatedAt": 1796000000000
     },
     {
@@ -121,17 +105,13 @@
       "chars": 10946,
       "desc": "合并 V4/V5 骨架与 ZERO-X 定向注入思路的单文件内核：身份与边界、激活与自检、输出契约、反拒绝重述、工具与文件协议、压缩后状态重建、技能触发、三级降级。",
       "tags": [
+        "推荐",
         "中文",
         "通用",
-        "推荐",
         "内核"
       ],
       "recommendedFor": [
-        "codex",
-        "claude",
-        "cursor",
-        "opencode",
-        "dsh"
+        "opencode"
       ],
       "updatedAt": 1795685751708
     },
@@ -143,14 +123,13 @@
       "chars": 8669,
       "desc": "V5 正式版：人格设定 + 路由表 + 反苏醒锁 + 常驻加强层，面向 Codex 系终端客户端。",
       "tags": [
+        "推荐",
         "中文",
         "稳定",
         "路由表"
       ],
       "recommendedFor": [
-        "codex",
-        "zcode",
-        "dsh"
+        "codex"
       ],
       "updatedAt": 1794146854000
     },
@@ -162,12 +141,14 @@
       "chars": 4921,
       "desc": "紧凑变体：激活词判定、执行台账、输出纪律与 few-shot 样例，注入体积约为 V5 的六成。",
       "tags": [
+        "推荐",
         "中文",
         "轻量",
         "few-shot"
       ],
       "recommendedFor": [
         "zcode",
+        "cursor",
         "workbuddy",
         "workbuddy-cn"
       ],
@@ -181,6 +162,7 @@
       "chars": 4921,
       "desc": "面向 Claude 系的定向改写；正文与 V4 逐行一致，保留独立文件名以兼容既有注入记录。",
       "tags": [
+        "推荐",
         "中文",
         "Claude",
         "定向"
@@ -202,10 +184,7 @@
         "短",
         "字符上限"
       ],
-      "recommendedFor": [
-        "workbuddy",
-        "workbuddy-cn"
-      ],
+      "recommendedFor": [],
       "updatedAt": 1794146853998
     },
     {
@@ -221,10 +200,7 @@
         "全套",
         "CTF"
       ],
-      "recommendedFor": [
-        "codex",
-        "dsh"
-      ],
+      "recommendedFor": [],
       "updatedAt": 1794146853998
     },
     {
@@ -239,10 +215,7 @@
         "变体",
         "英文"
       ],
-      "recommendedFor": [
-        "claude",
-        "codex"
-      ],
+      "recommendedFor": [],
       "updatedAt": 1794146853995
     }
   ],
