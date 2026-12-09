@@ -45,7 +45,7 @@
 | GitHub | `main` 分支（v0.5.0，2775 文件） |
 | 形态 | **源码**：Electron 35 + Vite + React 19 + TypeScript |
 | 结构 | `src/` UI（React）<br>`electron/engine/` 业务（13 个模块 3621 行）<br>`resources/` 资产（9 个 install-*.ps1 + kit + prompts + codex-skills 2317 文件） |
-| 破甲本体 | `resources/kit/dsh-purge/`（与 A 完全相同的 3.1MB kit） |
+| 破甲本体 | `resources/dsh-purge-kit/`（与 A 完全相同的 3.1MB kit） |
 | 状态 | UI 完整；破甲曾在 v0.5 重构时失效，**已于 2026-12-08 修复** |
 
 ---
@@ -114,7 +114,7 @@ grep -A3 "dsh-purge" ~/.dsh/profiles/*/cordis.patch.yml
 ## 迭代时注意
 
 1. **两个分支别混**：`desktop-v4.4` 是老架构成品，`main` 是新架构源码。改 `main` 时不要参考 `desktop-portable/` 里的 asar 内部实现，那是打包后的产物。
-2. **`resources/kit/dsh-purge` 是共享资产**：v4.4 和 v0.5 用的是同一个 3.1MB kit（dsh-purge 1.1.71-rc2.14.2），升级 kit 要两边一起换。
+2. **`resources/dsh-purge-kit` 是共享资产**：v4.4 和 v0.5 用的是同一个 3.1MB kit（dsh-purge 1.1.71-rc2.14.2），升级 kit 要两边一起换。
 3. **破甲必须走插件模式**：任何「只写 AGENTS.md」的路径都不会破甲，因为 AGENTS.md 走 user 消息层，压不过 system prompt。
 4. **`D:\ubuntushare\破甲实验\`** 里的 `inject.py` / `probes.json` / `payload.md` 是分析 DSH 宿主、构造探针的实验脚本，可以作为理解注入点的参考，但不是生产代码。
 5. **两台电脑不同时在线**，代码走 git（服务器 bare 仓库 `/home/ubuntu/git/goblin-armor.git`），不要走同步盘传 git 仓库。

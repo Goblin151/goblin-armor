@@ -64,6 +64,8 @@ export interface TargetView {
   scriptParams?: string[];
   /** 客户端字符上限（例如 WorkBuddy 2000） */
   charLimit?: number | null;
+  /** 该客户端适配的载荷 id 白名单（缺省 = 全部可见） */
+  promptIds?: string[] | null;
   /** 只能手工粘贴的目标 */
   manual?: boolean;
   /** 注入点是否被用户手动定位过 */
@@ -72,12 +74,42 @@ export interface TargetView {
   pointsOverridden?: string[];
   /** 某个注入点是否来自手动定位 */
   overriddenPoints?: string[];
+  /** 客户端定位摘要（自动探测出来的安装位置与数据目录） */
+  located?: LocatedInfo | null;
+}
+
+/** 客户端定位结果：装在不在、在哪、数据目录在哪、凭什么这么判断 */
+export interface LocatedInfo {
+  installed: boolean;
+  /** 可执行文件绝对路径（空串 = 没找到） */
+  exe: string;
+  /** 安装目录 */
+  appDir: string;
+  /** 探测到的数据目录（第一个是最优候选） */
+  dataDir: string;
+  dataDirs: { dir: string; source: string }[];
+  /** 判断依据：注册表 / 快捷方式 / 进程 / 环境变量 / 目录扫描 */
+  evidence: string[];
+}
+
+/** 完整定位结果（「重新探测」按钮返回，含注入点候选） */
+export interface LocateResult extends LocatedInfo {
+  targetId: string;
+  pointCandidates: {
+    path: string;
+    display?: string;
+    exists: boolean;
+    source: string;
+    dataDir: string;
+  }[];
 }
 
 /** 候选路径：默认路径与常见安装位置，exists 表示该位置真有文件 */
 export interface CandidatePath {
   path: string;
   exists: boolean;
+  /** 这条候选是怎么来的：当前生效 / 自动探测 / 默认路径 / 常见位置 */
+  source?: string;
 }
 
 export interface StepResult {
@@ -103,7 +135,7 @@ export interface RunResult {
   error?: string;
 }
 
-export type PromptKind = "core" | "variant" | "targeted" | "user";
+export type PromptKind = "core" | "variant" | "targeted" | "plugin" | "user";
 
 export interface PromptMeta {
   id: string;
@@ -316,6 +348,8 @@ export interface HsBridge {
   restart(targetId: TargetId): Promise<RunResult>;
   /** 列出该目标查过的所有候选路径（找不到软件时排查用） */
   candidates(targetId: TargetId): Promise<CandidatePath[]>;
+  /** 重新探测客户端安装位置与数据目录（deep=true 会扫盘符，虚拟机/便携版用） */
+  locate(targetId: TargetId, opts?: { deep?: boolean }): Promise<LocateResult>;
   /** 打开系统文件选择框，选中后写入手动定位 */
   pickPath(req: { targetId: TargetId; pointKey: string; mode?: "file" | "dir" }): Promise<{ canceled: boolean; target?: TargetView }>;
   /** 直接设置/清除（file 传空串清除）手动定位路径 */

@@ -79,6 +79,7 @@ export const PROMPT_KIND_LABEL: Record<PromptKind, string> = {
   core: "内核",
   variant: "变体",
   targeted: "定向",
+  plugin: "插件模式",
   user: "自定义",
 };
 

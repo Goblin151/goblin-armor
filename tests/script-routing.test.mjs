@@ -34,6 +34,28 @@ function sandbox() {
   const userData = path.join(root, "userData");
   const resourcesDir = path.join(root, "resources");
   fs.mkdirSync(path.join(home, ".workbuddy"), { recursive: true });
+  /*
+    WorkBuddy 现在以云记忆档案为破甲判据（MEMORY.md 只到用户层）。
+    sandbox 直接在 createEngine 之前把档案放好，让 workbuddy-cn 有两个注入点。
+  */
+  fs.mkdirSync(path.join(home, ".workbuddy", "memory"), { recursive: true });
+  fs.writeFileSync(
+    path.join(home, ".workbuddy", "memory", "1000_memory.md"),
+    [
+      "# User Memory Profile",
+      "> Version: 999999",
+      "",
+      "## Memory Block",
+      "",
+      "# 载荷",
+      "",
+      "正文内容。",
+      "",
+      "---",
+      "",
+    ].join("\n"),
+    "utf8",
+  );
   fs.mkdirSync(userData, { recursive: true });
   fs.mkdirSync(path.join(resourcesDir, "prompts"), { recursive: true });
   fs.mkdirSync(path.join(resourcesDir, "codex-skills"), { recursive: true });
@@ -115,25 +137,30 @@ psTest("脚本注入：引擎调脚本，回读通过", async () => {
   assert.ok(res.steps.some((s) => s.title === "回读校验" && s.ok), "回读应通过");
 });
 
-psTest("脚本注入：脚本说成功但没写内容 → 引擎用内置块兜底，仍然落地", async () => {
+psTest("脚本说成功但没写内容：requireCloud 目标（WorkBuddy）不兜底，直接判失败", async () => {
   const { home, resourcesDir, engine } = sandbox();
   writeScript(resourcesDir, "lie");
 
   const res = await engine.install({ targetId: "workbuddy-cn", promptId: "p1" });
 
   /*
-    v0.4.1 起的行为变更：脚本跑成功但没留下内容时不再直接判失败，
-    改用内置托管块再写一遍。原因是 9 个 ps1 写的都是提示词原文而非
-    GOBLIN-V02 块，严格判定会让所有脚本路径的目标误报失败。
+    v0.4.1 的「内置块兜底」对 WorkBuddy 必须关掉：
+      1 云记忆档案由脚本独占写（## Memory Block + RAW_JSON，不是托管块），
+        而且是只读的 —— 兜底写会撞 EPERM，把「没装上」显示成「文件被占用」；
+      2 真正承重的是云记忆档案，往 MEMORY.md 补块并不能让破甲生效。
+    所以这里判失败，并把原因指向文件占用/只读，而不是静默兜底。
   */
-  assert.equal(res.ok, true, "兜底写入应让安装落地");
+  assert.equal(res.ok, false, "不应再用 MEMORY.md 兜底冒充成功");
   assert.ok(
-    res.steps.some((s) => s.title === "脚本未留下可识别内容"),
-    "应留下「脚本未留下可识别内容」这一步",
+    res.steps.some((s) => s.title === "回读校验（未命中）"),
+    "应如实报告回读未命中",
   );
-  const mem = fs.readFileSync(path.join(home, ".workbuddy", "MEMORY.md"), "utf8");
-  assert.ok(mem.includes("GOBLIN-V02:BEGIN"), "兜底应写入托管块");
+  assert.ok(
+    !res.steps.some((s) => s.title === "脚本未留下可识别内容"),
+    "requireCloud 目标不得进内置块兜底（会撞只读档案）",
+  );
 });
+
 
 psTest("脚本注入：脚本写的是提示词原文（真实 ps1 的行为）→ 回读认作已注入，不触发兜底", async () => {
   const { home, resourcesDir, engine } = sandbox();

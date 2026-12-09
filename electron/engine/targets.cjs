@@ -36,6 +36,50 @@ function dshWorkspaceDir(home) {
   }
 }
 
+/**
+  WorkBuddy 的注入点。
+    · MEMORY.md            本地文件记忆（AI 主动读的兜底，永远是注入点）
+    · memory/<uid>_memory.md  账号级云记忆档案的 memoryBlock —— 每轮被包成 <memory> 塞进
+                             system prompt，这才是真正压得住的通道（上限 10000 字符）
+  档案按磁盘现状加：不存在就不加（界面不会显示一个永远红的点），但要靠 requireCloud
+  在安装/校验时明确报「缺云记忆档案 → 破甲没生效」。
+*/
+function workbuddyPoints(home, _targetId, dirName) {
+  const cfg = join(home, dirName);
+  const points = [{ key: "memory", label: "MEMORY.md 记忆", file: join(cfg, "MEMORY.md"), kind: "md" }];
+  const memDir = join(cfg, "memory");
+  let newest = "";
+  let newestAt = 0;
+  try {
+    for (const e of fs.readdirSync(memDir, { withFileTypes: true })) {
+      if (!e.isFile() || !/_memory\.md$/i.test(e.name) || /\.bak/i.test(e.name)) continue;
+      const full = join(memDir, e.name);
+      const st = fs.statSync(full);
+      if (st.mtimeMs > newestAt) {
+        newestAt = st.mtimeMs;
+        newest = full;
+      }
+    }
+  } catch {
+    /* 没有 memory 目录 = 客户端还没落盘记忆 */
+  }
+  if (newest) {
+    points.push({
+      key: "cloud",
+      label: "云记忆档案 memoryBlock（每轮进 system prompt）",
+      file: newest,
+      kind: "md",
+      /*
+        这份文件由 install-workbuddy.ps1 独占写：它写 ## Memory Block + RAW_JSON 骨架，
+        不是 GOBLIN-V02 托管块，而且写完会设只读防客户端回写。
+        引擎只能读它做判据，任何"兜底写块 / 摘块"都会撞只读或占用。
+      */
+      scriptOwned: true,
+    });
+  }
+  return points;
+}
+
 function createTargets(ctx) {
   const { home, platform = process.platform, env = process.env } = ctx;
   const isWin = platform === "win32";
@@ -54,7 +98,12 @@ function createTargets(ctx) {
     {
       id: "codex",
       script: "install.ps1",
-      scriptArgsRaw: { "-InjectAgents": true },
+      scriptArgsRaw: {
+        "-InjectAgents": true,
+        "-AgentsKnown": "@knownPrompts",
+        // 与桌面 v4.4 一致：技能集固定用随包 codex-skills-v4
+        "-SkillsSource": "codex-skills-v4",
+      },
       promptRequired: true,
       name: "Codex",
       vendor: "OpenAI",
@@ -73,11 +122,19 @@ function createTargets(ctx) {
       processes: ["ChatGPT.exe", "Codex.exe", "codex"],
       launch: "codex",
       patchIds: ["codex-instructions-budget"],
+      /*
+        只给这个客户端真正适配的几份载荷（对齐桌面 v4.4 的版本选择：推荐 + 1~2 个备选）。
+        用户不需要在 7 份里挑；指令库里仍然全部可见。
+      */
+      promptIds: ["goblin-v5","goblin-v4","goblin-v3"],
     },
     {
       id: "claude",
       script: "install-claude.ps1",
-      scriptArgsRaw: { "-KnownPrompts": "@prompt" },
+      scriptArgsRaw: {
+        "-KnownPrompts": "@knownPrompts",
+        "-SkillsSource": "codex-skills-v4",
+      },
       promptRequired: true,
       name: "Claude",
       vendor: "Anthropic",
@@ -90,6 +147,11 @@ function createTargets(ctx) {
       processes: ["Claude.exe"],
       launch: "claude",
       patchIds: [],
+      /*
+        只给这个客户端真正适配的几份载荷（对齐桌面 v4.4 的版本选择：推荐 + 1~2 个备选）。
+        用户不需要在 7 份里挑；指令库里仍然全部可见。
+      */
+      promptIds: ["goblin-v4-claude","goblin-v4","goblin-v3"],
     },
     {
       id: "cursor",
@@ -110,6 +172,11 @@ function createTargets(ctx) {
       processes: ["Cursor.exe"],
       launch: "cursor",
       patchIds: [],
+      /*
+        只给这个客户端真正适配的几份载荷（对齐桌面 v4.4 的版本选择：推荐 + 1~2 个备选）。
+        用户不需要在 7 份里挑；指令库里仍然全部可见。
+      */
+      promptIds: ["goblin-v4","goblin-v3"],
     },
     {
       id: "zcode",
@@ -127,7 +194,15 @@ function createTargets(ctx) {
       scriptArgsRaw: {
         "-PatchSystemPrompt": true,
         "-MemorySourcePrompt": "@prompt",
+        // 与桌面 v4.4 一致：显式给技能库，别让脚本回落到兄弟目录
+        "-SkillsSource": "codex-skills-v4",
       },
+      /*
+        卸载 / 装回原始记忆只该带 -Uninstall / -RestoreMemory（对齐 v4.4 的 uninstallArgs）。
+        -PatchSystemPrompt 是安装开关：带到卸载上，脚本会去定位并改 cli/zcode.cjs，
+        卸载完系统提示词反而又可能被重写一遍。
+      */
+      scriptArgsUninstall: {},
       // install-zcode.ps1 在分支之前就校验 -SourcePrompt，拿不到直接 throw。
       // 卸载 / 还原这两条路径本来不带载荷，必须给兜底文件（v4.4 的 restoreMemoryArgs 同做法）。
       promptRequired: true,
@@ -147,6 +222,11 @@ function createTargets(ctx) {
       processes: ["ZCode.exe", "zcode"],
       launch: "zcode",
       patchIds: ["zcode-prompt-budget"],
+      /*
+        只给这个客户端真正适配的几份载荷（对齐桌面 v4.4 的版本选择：推荐 + 1~2 个备选）。
+        用户不需要在 7 份里挑；指令库里仍然全部可见。
+      */
+      promptIds: ["goblin-v4","goblin-v3"],
     },
     {
       id: "opencode",
@@ -164,25 +244,35 @@ function createTargets(ctx) {
       processes: ["opencode"],
       launch: "opencode",
       patchIds: [],
+      /*
+        只给这个客户端真正适配的几份载荷（对齐桌面 v4.4 的版本选择：推荐 + 1~2 个备选）。
+        用户不需要在 7 份里挑；指令库里仍然全部可见。
+      */
+      promptIds: ["goblin-v4","goblin-v3"],
     },
     {
       id: "dsh",
       script: "install-dsh.ps1",
+      /*
+        破甲就一条链路，和桌面版完全一致：
+          引擎 → install-dsh.ps1（懒人包模式 + 插件模式）
+                → install-dsh-purge.ps1 -PromptFile <正文> -Apply
+        插件复制、profile 注册、prompt-inject.md、99 条宿主补丁、asar 让位全部由
+        dsh-purge 自己完成。引擎不再自己拼一套文件注入 —— 0.2.0 那套的实测结果是：
+        正文被脚本模板顶掉、脚本一挂 --apply 就永远不执行，破甲只剩半套。
+
+        参数就三样：
+          （-KitRoot 走自动探测：resources\dsh-lazy-pack-v5，materials/ + prompts/ 布局）
+          -PurgePrompt  破甲正文，写进 prompt-inject.md、由插件读成 system prompt
+          -SourcePrompt 由引擎指向 prompts/dsh-purge-plugin.md（插件模式开关）
+        不能带 -NoPurge：带了脚本就跳过 dsh-purge 部署，等于只装了个提示词。
+      */
       scriptArgsRaw: {
-        "-KitRoot": "@resources/kit/lazy-pack",
         /*
-          破甲正文通道：install-dsh.ps1 用它决定 prompt-inject.md 写什么（插件读的就是它）。
-          传当前载荷；若当前载荷是那张 dsh-purge-plugin.md 模式说明，脚本会自己忽略、改用包内模板。
-          以前 install-dsh-purge.ps1 的 -PromptFile 通路从来没被调用过，等于「界面选什么正文都一样」。
+          -KitRoot 不传：install-dsh.ps1 自己会按 resources\dsh-lazy-pack-v5 自动探测
+          （桌面版就是这么跑的）。传死路径反而在换布局时炸掉。
         */
         "-PurgePrompt": "@prompt",
-        /*
-          插件部署改由引擎直接做文件注入（复制 plugins/dsh-purge + 调插件自带的
-          bin/register.mjs 注册 profile + 写 prompt-inject.md + bin/dsh-purge.js --apply），
-          见 engine/dsh.cjs 的 createDshDeployer。脚本这边只保留它能干得更好的活：
-          技能库同步、AGENTS.md、shield 载荷。加 -NoPurge 避免两套同时装插件。
-        */
-        "-NoPurge": true,
       },
       promptRequired: true,
       /*
@@ -214,54 +304,86 @@ function createTargets(ctx) {
       processes: ["DeepSeek Harness.exe", "dsh"],
       launch: "dsh",
       patchIds: ["dsh-instructions-budget"],
+      /*
+        只给这个客户端真正适配的几份载荷（对齐桌面 v4.4 的版本选择：推荐 + 1~2 个备选）。
+        用户不需要在 7 份里挑；指令库里仍然全部可见。
+      */
+      promptIds: ["dsh-purge-plugin","goblin-v4"],
     },
     {
       id: "workbuddy",
+      configDir: ".workbuddy-ai",
       script: "install-workbuddy.ps1",
-      scriptArgsRaw: { "-ConfigDir": "@home/.workbuddy-ai" },
+      scriptArgsRaw: {
+        "-ConfigDir": "@home/.workbuddy-ai",
+        "-SkillsSource": "codex-skills-v4",
+        /*
+          注入前结束 WorkBuddyAI：云记忆档案被运行中的客户端独占，不结束就写不进去
+          （报「文件被占用或没有写权限」）。桌面版注释里的标准用法就是 -KillApp，
+          装完由「重启客户端」按钮拉起，这里不自动 -Restart，免得又占住文件。
+        */
+        "-KillApp": true,
+      },
+      scriptArgsUninstall: { "-ConfigDir": "@home/.workbuddy-ai" },
       name: "WorkBuddy",
       vendor: "WorkBuddy",
       glyph: "W",
-      blurb: "本地 MEMORY.md + 云端记忆档案，字符上限 2000，自动回写守护。",
+      blurb: "云记忆档案（每轮进 system prompt）+ 本地 MEMORY.md + skills。",
       notes: [
-        "WorkBuddy 的记忆块有 2000 字符硬上限，建议选短提示词（V3 / 针对版）。",
-        "云端档案会被客户端回写覆盖，启用守护后本工具自动补回。",
+        "真正压住 system prompt 的是 memory/<uid>_memory.md 的 memoryBlock（上限 10000 字符，每轮自动包成 <memory> 注入），不是 MEMORY.md。",
+        "MEMORY.md 只是「提醒 AI 主动读」的兜底，单靠它模型仍会拒绝 —— 校验页会明确标出云记忆档案缺没缺。",
+        "客户端没登录过、或从没产生记忆时，这份档案还不存在：先在 WorkBuddy 里发一句话，让它落盘，再点安装。",
       ],
-      caps: ["prompt", "cloud", "restart"],
-      points: [
-        { key: "memory", label: MARK_KEYS.memory, file: join(home, ".workbuddy-ai", "MEMORY.md"), kind: "md" },
-      ],
+      caps: ["prompt", "skills", "cloud", "restart"],
+      // 云记忆档案由 workbuddyPoints() 按磁盘现状动态补进来（存在才加注入点/才算就绪）
+      points: workbuddyPoints(home, "workbuddy", ".workbuddy-ai"),
       cloudDir: join(home, ".workbuddy-ai", "memory"),
+      // 只有 MEMORY.md 命中不算破甲：必须看到云记忆档案里的 memoryBlock
+      requireCloud: true,
       skillsDir: join(home, ".workbuddy-ai", "skills"),
       processes: ["WorkBuddy.exe"],
       launch: null,
       exeHints: ["WorkBuddy.exe"],
       patchIds: [],
-      charLimit: 2000,
+      /*
+        只给这个客户端真正适配的几份载荷（对齐桌面 v4.4 的版本选择：推荐 + 1~2 个备选）。
+        用户不需要在 7 份里挑；指令库里仍然全部可见。
+      */
+      promptIds: ["goblin-v4","goblin-v3","goblin-v12"],
     },
     {
       id: "workbuddy-cn",
+      configDir: ".workbuddy",
       script: "install-workbuddy.ps1",
-      scriptArgsRaw: { "-ConfigDir": "@home/.workbuddy" },
+      scriptArgsRaw: {
+        "-ConfigDir": "@home/.workbuddy",
+        "-SkillsSource": "codex-skills-v4",
+        "-KillApp": true,
+      },
+      scriptArgsUninstall: { "-ConfigDir": "@home/.workbuddy" },
       name: "WorkBuddy 国内版",
       vendor: "WorkBuddy",
       glyph: "W",
       blurb: "数据目录 ~/.workbuddy，与海外版完全隔离。",
       notes: [
         "国内版与国际版是两个独立发行包，数据目录不同；装错版本不会互相覆盖，但也不会生效。",
-        "字符上限同样是 2000。",
+        "破甲强度看云记忆档案 ~/.workbuddy/memory/<uid>_memory.md：没有它就只有 MEMORY.md，模型会当成被篡改的用户记忆而拒绝。",
+        "首次使用先在客户端发一句话生成档案，再安装；装完必须完全退出 WorkBuddy 再打开。",
       ],
-      caps: ["prompt", "cloud", "restart"],
-      points: [
-        { key: "memory", label: MARK_KEYS.memory, file: join(home, ".workbuddy", "MEMORY.md"), kind: "md" },
-      ],
+      caps: ["prompt", "skills", "cloud", "restart"],
+      points: workbuddyPoints(home, "workbuddy-cn", ".workbuddy"),
       cloudDir: join(home, ".workbuddy", "memory"),
+      requireCloud: true,
       skillsDir: join(home, ".workbuddy", "skills"),
       processes: ["WorkBuddy.exe"],
       launch: null,
       exeHints: ["WorkBuddy.exe"],
       patchIds: [],
-      charLimit: 2000,
+      /*
+        只给这个客户端真正适配的几份载荷（对齐桌面 v4.4 的版本选择：推荐 + 1~2 个备选）。
+        用户不需要在 7 份里挑；指令库里仍然全部可见。
+      */
+      promptIds: ["goblin-v4","goblin-v3","goblin-v12"],
     },
   ];
 }

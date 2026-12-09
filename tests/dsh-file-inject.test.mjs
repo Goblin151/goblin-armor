@@ -192,7 +192,7 @@ test("deploy 走完全流程后，就绪检查从「什么都没有」变成「�
   assert.deepEqual(after.partial, []);
 });
 
-test("DSH 目标声明了 readiness 且脚本带 -NoPurge（插件不再交给 PowerShell 装）", () => {
+test("DSH 目标声明 readiness，插件由 install-dsh-purge.ps1 一键装（不许带 -NoPurge）", () => {
   const { root } = fakeHome();
   const engine = createEngine({
     userData: path.join(root, "userData"),
@@ -204,8 +204,11 @@ test("DSH 目标声明了 readiness 且脚本带 -NoPurge（插件不再交给 P
   });
   const dshTarget = engine._internals.rawTargets().find((t) => t.id === "dsh");
   assert.equal(dshTarget.readiness, "dsh");
-  assert.equal(dshTarget.scriptArgsRaw["-NoPurge"], true);
+  // 0.2.0 曾把插件部署搬进引擎并给脚本加 -NoPurge，结果脚本跳过 dsh-purge，
+  // 99 条宿主补丁永远不 apply。破甲只走一条链路：脚本 → install-dsh-purge.ps1。
+  assert.equal(dshTarget.scriptArgsRaw["-NoPurge"], undefined);
   assert.equal(dshTarget.scriptArgsRaw["-PurgePrompt"], "@prompt");
-  assert.equal(dshTarget.scriptArgsRaw["-KitRoot"], "@resources/kit/lazy-pack");
+  // 不再传 -KitRoot：install-dsh.ps1 自动探测 resources\dsh-lazy-pack-v5（桌面版口径）
+  assert.equal(dshTarget.scriptArgsRaw["-KitRoot"], undefined);
   assert.ok(engine._internals.dshDeploy, "引擎没有透出文件注入器");
 });

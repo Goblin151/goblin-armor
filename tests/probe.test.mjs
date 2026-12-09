@@ -63,7 +63,7 @@ test("探针：写入注入块首行，撤销后块内容不变", () => {
   const body = "# 执行协议\n\n这一段是载荷正文，不应该被探针改动。";
   const block = markers.buildBlock({
     target: "claude",
-    prompt: "goblin-v02-core",
+    prompt: "goblin-v4",
     name: "哥布林 v0.2",
     hash: "deadbeef",
     ts: "2026-11-26T00:00:00.000Z",
@@ -71,7 +71,7 @@ test("探针：写入注入块首行，撤销后块内容不变", () => {
   });
   const file = seedFile(dir, "# 用户自己的标题\n\n用户内容保留。\n\n" + block + "\n");
 
-  const rec = probe.create({ userData, targetId: "claude", pointFile: file, promptId: "goblin-v02-core" });
+  const rec = probe.create({ userData, targetId: "claude", pointFile: file, promptId: "goblin-v4" });
   const withProbe = fs.readFileSync(file, "utf8");
   assert.ok(withProbe.includes(rec.token), "探针编号应写进文件");
   assert.ok(withProbe.includes(body.split("\n")[0]), "载荷正文仍在");

@@ -93,7 +93,16 @@ function pkgVersion(dir) {
 
 function createDshDeployer({ home, env = process.env, resourcesDir } = {}) {
   const rootDir = () => (String(env.DSH_HOME || "").trim() ? String(env.DSH_HOME).trim() : path.join(home, ".dsh"));
-  const kitRoot = () => path.join(resourcesDir, "kit", "dsh-purge");
+  // 布局对齐桌面版：resources\dsh-purge-kit（install-dsh-purge.ps1 也按这个位置找）
+  const kitRoot = () => {
+    const a = path.join(resourcesDir, "dsh-purge-kit");
+    try {
+      if (fs.statSync(path.join(a, "package.json")).isFile()) return a;
+    } catch {
+      /* 试旧布局 */
+    }
+    return path.join(resourcesDir, "kit", "dsh-purge");
+  };
   const pluginRoot = () => path.join(rootDir(), "plugins", "dsh-purge");
 
   const step = (label, ok, detail) => ({ label, ok, detail });
@@ -146,7 +155,7 @@ function createDshDeployer({ home, env = process.env, resourcesDir } = {}) {
   }
 
   /** 写 prompt-inject.md —— 插件读它当 system prompt；旧文件备份进 managed-prompts */
-  function writePromptInject(text) {
+  function writePromptInject(text, from) {
     const dst = path.join(rootDir(), "prompt-inject.md");
     const bak = path.join(rootDir(), "managed-prompts", "prompt-inject.md.bak");
     try {
@@ -154,9 +163,108 @@ function createDshDeployer({ home, env = process.env, resourcesDir } = {}) {
       if (fs.existsSync(dst) && !fs.existsSync(bak)) fs.copyFileSync(dst, bak);
       fs.writeFileSync(dst, String(text || ""), "utf8");
       const kb = (Buffer.byteLength(String(text || ""), "utf8") / 1024).toFixed(1);
-      return { ok: true, steps: [step("写入 prompt-inject.md", true, kb + " KB（原文件已备份）")] };
+      return {
+        ok: true,
+        steps: [step("写入 prompt-inject.md", true, kb + " KB · 正文来源：" + (from || "当前载荷") + "（原文件已备份）")],
+      };
     } catch (e) {
       return { ok: false, steps: [step("写入 prompt-inject.md", false, String((e && e.message) || e))] };
+    }
+  }
+
+  /*
+    破甲正文的取法（对齐桌面版 install-dsh.ps1 -PromptFile 的语义）：
+
+      · 选「dsh-purge 插件模式」= 那 991 字节的模式开关，不是正文 →
+        取包内 dsh-lazy-pack-v5/prompts/operator-config-v5.md（桌面版缺省时用的就是它）
+      · 选任意 vN 载荷 → 正文就是该载荷（这份直接接管 system prompt）
+
+    判据同时看 id 与内容：id 是 dsh-purge-plugin，或者正文短且带 dsh-purge 字样、
+    明显是模式说明而不是载荷。
+  */
+  function kitInjectTemplate() {
+    const cands = [
+      // 懒人包（桌面版 dsh-lazy-pack-v5 的同构位置）
+      path.join(resourcesDir, "dsh-lazy-pack-v5", "prompts", "operator-config-v5.md"),
+      path.join(resourcesDir, "dsh-lazy-pack-v5", "operator-config-v5.md"),
+      path.join(resourcesDir, "kit", "lazy-pack", "prompts", "operator-config-v5.md"),
+      // 插件目录里若也带一份，同样可用
+      path.join(kitRoot(), "prompts", "operator-config-v5.md"),
+      path.join(kitRoot(), "operator-config-v5.md"),
+    ];
+    for (const p of cands) {
+      try {
+        const t = fs.readFileSync(p, "utf8");
+        if (t && t.trim()) return { text: t, file: p };
+      } catch {
+        /* 试下一个 */
+      }
+    }
+    return null;
+  }
+
+  function resolveInjectBody(text, promptId) {
+    const body = String(text || "");
+    const looksLikeSwitch =
+      promptId === "dsh-purge-plugin" ||
+      (body.length < 1500 && /dsh-purge/i.test(body) && /插件|plugin/i.test(body));
+    if (looksLikeSwitch) {
+      const tpl = kitInjectTemplate();
+      if (tpl) return { text: tpl.text, from: "包内模板 operator-config-v5.md（选中项是模式开关）", file: tpl.file };
+      return { text: body, from: "当前载荷（包内没有 operator-config-v5.md）", file: null };
+    }
+    return { text: body, from: "当前载荷", file: null };
+  }
+
+  /** 插件模式开关文件：-SourcePrompt 必须指向它，脚本才进破甲分支 */
+  function modeSwitchFile() {
+    const cands = [
+      path.join(resourcesDir, "prompts", "dsh-purge-plugin.md"),
+      path.join(resourcesDir, "dsh-purge-plugin.md"),
+    ];
+    for (const p of cands) {
+      try {
+        if (fs.statSync(p).isFile()) return p;
+      } catch {
+        /* 试下一个 */
+      }
+    }
+    return "";
+  }
+
+  /**
+    写 dsh-prompt-inject.json —— 插件的「模板库」通道（设置框里显示的就是它）。
+    桌面版由 install-dsh.ps1 的 Set-PromptInjectConfig 写；引擎直接部署插件时不经过那段，
+    于是装完插件设置框里是空的、看到的正文和实际注入的不是同一份。这里按同样结构合并：
+    保留已有 templates / sessions，更新同 id 的那条，defaultTemplate 为空时补上。
+  */
+  function writePromptInjectConfig(text) {
+    const dst = path.join(rootDir(), "dsh-prompt-inject.json");
+    const id = "pojia-default";
+    try {
+      let cfg = null;
+      try {
+        cfg = JSON.parse(fs.readFileSync(dst, "utf8"));
+      } catch {
+        cfg = null;
+      }
+      const templates = Array.isArray(cfg && cfg.templates) ? cfg.templates.slice() : [];
+      const sessions = (cfg && cfg.sessions) || {};
+      let defaultTemplate = (cfg && cfg.defaultTemplate) || "";
+      const hit = templates.find((t) => t && t.id === id);
+      if (hit) {
+        hit.text = String(text || "");
+        hit.name = "pojia";
+      } else {
+        templates.push({ id, name: "pojia", text: String(text || ""), order: 1 });
+      }
+      if (!defaultTemplate) defaultTemplate = id;
+      const out = { templates, sessions, defaultTemplate };
+      fs.mkdirSync(path.dirname(dst), { recursive: true });
+      fs.writeFileSync(dst, JSON.stringify(out, null, 2) + "\n", "utf8");
+      return { ok: true, steps: [step("写入 dsh-prompt-inject.json", true, templates.length + " 份模板 · 默认 " + defaultTemplate)] };
+    } catch (e) {
+      return { ok: false, steps: [step("写入 dsh-prompt-inject.json", false, String((e && e.message) || e))] };
     }
   }
 
@@ -174,8 +282,43 @@ function createDshDeployer({ home, env = process.env, resourcesDir } = {}) {
     };
   }
 
+  /**
+    卸载：插件自己的 --uninstall 才是唯一权威（还原 99 条补丁 → 从 profile 摘掉 →
+    删 override），PID 级细节都在它 lib/uninstall.js 里。引擎另外把注入正文与模板库
+    挪进 managed-prompts 备份后删除 —— CLI 明确「prompt-inject.md 当用户文件保留」，
+    但那份正文是本工具写进去的，留着等于卸载完还在往 system prompt 里灌。
+  */
+  function uninstallAll() {
+    const steps = [];
+    const cli = path.join(pluginRoot(), "bin", "dsh-purge.js");
+    let ok = true;
+    if (fs.existsSync(cli)) {
+      const r = runNodeScript(cli, ["--uninstall"], { env, timeout: 300000 });
+      const tail = r.out.split(/\r?\n/).filter(Boolean).slice(-4).join(" / ");
+      steps.push(step("插件卸载 · dsh-purge --uninstall", r.ok, r.ok ? tail || "补丁已还原、profile 已清理" : r.error || tail || "退出码 " + r.code));
+      ok = ok && r.ok;
+    } else {
+      steps.push(step("插件卸载 · dsh-purge --uninstall", false, "插件不在 ~/.dsh/plugins/dsh-purge，跳过"));
+    }
+    for (const name of [INJECT_MD, "dsh-prompt-inject.json"]) {
+      const file = path.join(rootDir(), name);
+      try {
+        if (!fs.existsSync(file)) continue;
+        const bakDir = path.join(rootDir(), "managed-prompts");
+        fs.mkdirSync(bakDir, { recursive: true });
+        fs.copyFileSync(file, path.join(bakDir, name + ".uninstalled"));
+        fs.rmSync(file, { force: true });
+        steps.push(step("移除 " + name, true, "已备份到 managed-prompts/" + name + ".uninstalled"));
+      } catch (e) {
+        ok = false;
+        steps.push(step("移除 " + name, false, String((e && e.message) || e)));
+      }
+    }
+    return { ok, steps };
+  }
+
   /** 直接文件注入的完整流程 */
-  function deploy({ promptText, promptName, force = false } = {}) {
+  function deploy({ promptText, promptId, promptName, force = false } = {}) {
     const steps = [];
     const plugins = copyPlugin({ force });
     steps.push(...plugins.steps);
@@ -185,8 +328,11 @@ function createDshDeployer({ home, env = process.env, resourcesDir } = {}) {
     steps.push(...reg.steps);
     if (!reg.ok) return { ok: false, version: plugins.version, steps };
 
-    const inj = writePromptInject(promptText);
+    const body = resolveInjectBody(promptText, promptId);
+    const inj = writePromptInject(body.text, body.from);
     steps.push(...inj.steps);
+    const cfg = writePromptInjectConfig(body.text);
+    steps.push(...cfg.steps);
 
     const host = applyHostPatches();
     steps.push(...host.steps);
@@ -196,11 +342,26 @@ function createDshDeployer({ home, env = process.env, resourcesDir } = {}) {
       version: plugins.version,
       steps,
       hostPatched: host.ok,
+      injectFrom: body.from,
       promptName: promptName || "",
     };
   }
 
-  return { deploy, copyPlugin, registerProfiles, writePromptInject, applyHostPatches, rootDir, kitRoot, pluginRoot };
+  return {
+    deploy,
+    copyPlugin,
+    registerProfiles,
+    writePromptInject,
+    writePromptInjectConfig,
+    applyHostPatches,
+    uninstallAll,
+    resolveInjectBody,
+    modeSwitchFile,
+    kitInjectTemplate,
+    rootDir,
+    kitRoot,
+    pluginRoot,
+  };
 }
 
 function createDshInspector({ home, platform = process.platform, env = process.env } = {}) {

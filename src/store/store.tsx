@@ -13,6 +13,7 @@ import type {
   AppInfo,
   Bootstrap,
   CandidatePath,
+  LocateResult,
   DoctorReport,
   LogEntry,
   McpServer,
@@ -68,6 +69,8 @@ export interface StoreActions {
   verifyMany(targetIds: TargetId[], label?: string): Promise<RunResult>;
   /** 列出候选路径，用于「找不到软件」时排查 */
   candidates(targetId: TargetId): Promise<CandidatePath[]>;
+  /** 重新探测客户端（装在哪、数据在哪），deep 才扫盘符 */
+  locate(targetId: TargetId, deep?: boolean): Promise<LocateResult>;
   /** 打开系统选择框并写入手动定位 */
   pickPoint(targetId: TargetId, pointKey: string, mode?: "file" | "dir"): Promise<boolean>;
   /** 直接用给定绝对路径写入手动定位（候选列表里点「用这个」） */
@@ -374,6 +377,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     verify: (targetId) =>
       execute("校验", () => api.verify(targetId)).then((r) => r ?? fallbackRun("verify", targetId)),
     candidates: (targetId) => api.candidates(targetId),
+    locate: async (targetId, deep = true) => {
+      const res = await api.locate(targetId, { deep });
+      await refresh();
+      return res;
+    },
     pickPoint: async (targetId, pointKey, mode = "file") => {
       const res = await api.pickPath({ targetId, pointKey, mode });
       if (res.canceled) return false;

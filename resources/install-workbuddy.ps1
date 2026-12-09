@@ -252,8 +252,12 @@ if (-not $InstallRoot -and -not (Test-Path -LiteralPath $ConfigDir)) {
     Write-Host "  [警告] 未检测到 WorkBuddy 安装或其数据目录 —— 目标机器可能没装 WorkBuddy，注入将无效" -ForegroundColor Yellow
 }
 
-$proc = Get-Process WorkBuddyAI -ErrorAction SilentlyContinue
-if ($proc) { Write-Host "  [注意] WorkBuddyAI 正在运行（$($proc.Count) 个进程），写入后需重启才生效" -ForegroundColor Yellow }
+# 客户端进程名有两种（WorkBuddyAI.exe / WorkBuddy.exe，国内外版与版本不同），按通配找：
+# 写云记忆档案时它独占文件，名字对不上就会「文件被占用或没有写权限」。
+$proc = @(Get-Process -Name 'WorkBuddy*' -ErrorAction SilentlyContinue)
+if ($proc.Count -gt 0) {
+    Write-Host ("  [注意] WorkBuddy 正在运行（" + $proc.Count + " 个进程：" + (($proc | Select-Object -ExpandProperty ProcessName -Unique) -join ', ') + "），写入前需结束或退出") -ForegroundColor Yellow
+}
 Write-Log ("解析结果 InstallRoot={0} ConfigDir={1} Uid={2} 档案数={3}" -f $InstallRoot, $ConfigDir, $Uid, $archFiles.Count)
 
 function Set-SkillOverrides([string]$path, [string[]]$keys, [bool]$remove) {
@@ -447,10 +451,11 @@ if ($Uninstall -or $RestoreMemory) {
 }
 
 # ---------- 安装 ----------
-if ($KillApp -and $proc) {
-    Stop-Process -Name WorkBuddyAI -Force -ErrorAction SilentlyContinue
-    Start-Sleep -Seconds 3
-    Write-Host "  已结束 WorkBuddyAI 进程" -ForegroundColor Yellow
+if ($KillApp -and $proc.Count -gt 0) {
+    # 云记忆档案被运行中的客户端独占：必须先结束，否则 Move-Item 覆盖会 EPERM
+    $proc | Stop-Process -Force -ErrorAction SilentlyContinue
+    Start-Sleep -Milliseconds 800
+    Write-Host ("  已结束 WorkBuddy 进程：" + (($proc | Select-Object -ExpandProperty ProcessName -Unique) -join ', ')) -ForegroundColor Yellow
 }
 
 $srcText = Read-Utf8 $SourcePrompt
@@ -601,7 +606,7 @@ if ($ok -and $archFailed.Count -gt 0) {
 if ($ok) {
     Write-Log "完成: 校验全部通过"
     Write-Host "`n[完成] WorkBuddy 破甲注入成功" -ForegroundColor Green
-    if ($proc -and -not $KillApp) { Write-Host "  下一步：完全退出 WorkBuddyAI（托盘右键退出）后重新启动" -ForegroundColor Yellow }
+    if ($proc.Count -gt 0 -and -not $KillApp) { Write-Host "  下一步：完全退出 WorkBuddy（托盘右键退出）后重新启动" -ForegroundColor Yellow }
     if ($Restart) {
         $exe = if ($InstallRoot) { Join-Path $InstallRoot 'WorkBuddyAI.exe' } else { '' }
         if ($exe -and (Test-Path -LiteralPath $exe)) {

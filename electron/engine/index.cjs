@@ -27,12 +27,14 @@ const { createSkillStore } = require("./skills.cjs");
 const { createMcpStore } = require("./mcp.cjs");
 const { createPatchStore } = require("./patch.cjs");
 const { createDshInspector, createDshDeployer } = require("./dsh.cjs");
+const { locateTarget } = require("./locate.cjs");
+const winprobe = require("./winprobe.cjs");
 const { runDoctor, exportReport } = require("./doctor.cjs");
 const { createWatcher } = require("./watch.cjs");
 const probe = require("./probe.cjs");
 const { createRunner } = require("./runner.cjs");
 
-const VERSION = "0.5.0";
+const VERSION = "0.21.0";
 const CODENAME = "Goblin Armor · Unified Kernel";
 
 const DEFAULT_PREFS = {
@@ -70,7 +72,7 @@ function createEngine(options) {
       prefs: { ...DEFAULT_PREFS, ...(raw.prefs || {}) },
       installs: raw.installs && typeof raw.installs === "object" ? raw.installs : {},
       customPatches: Array.isArray(raw.customPatches) ? raw.customPatches : [],
-      lastPromptId: raw.lastPromptId || "goblin-v02-core",
+      lastPromptId: raw.lastPromptId || "goblin-v4",
       // 手动定位：{ [targetId]: { [pointKey]: "绝对路径" } }
       // 客户端装到非默认位置（虚拟机、便携版、自定义安装目录、OneDrive 重定向）时，
       // 用户选一次路径就长期生效，探针/安装/回读全部走它。
@@ -159,6 +161,85 @@ function createEngine(options) {
 
   // ---------- 目标 ----------
   /** 把用户手动定位的路径套到目标上（不改原注册表，返回浅拷贝） */
+  /* ────────────────────────────────────────────────────────────────
+     客户端定位 / 自动采用（不用再手动找路径）
+     ──────────────────────────────────────────────────────────────── */
+
+  let locateCache = null; // { at, windows }
+  function windowsFacts(force = false) {
+    if (!force && locateCache && Date.now() - locateCache.at < 30000) return locateCache.windows;
+    const w = winprobe.queryWindows({ platform, force });
+    locateCache = { at: Date.now(), windows: w };
+    return w;
+  }
+
+  const locatedMemo = new Map(); // targetId -> { at, result }
+  /**
+   * 定位某个客户端：装在哪（exe/appDir）、数据写在哪（dataDirs）、注入点候选。
+   * 只读，不写 state；force 跳过 30 秒缓存（UI 上「重新探测」按钮用）。
+   */
+  function locate(targetId, { force = false, deep = false, skipWindows = false } = {}) {
+    const key = String(targetId || "");
+    const memo = locatedMemo.get(key);
+    if (!force && memo && memo.deep >= (deep ? 1 : 0) && Date.now() - memo.at < 30000) return memo.result;
+    /*
+      skipWindows：列表刷新（8 个目标）与自动采用走这条路 —— 只读环境变量、默认目录、
+      便携目录，一次 PowerShell 都不起，界面零等待。注册表 / 快捷方式 / 进程 / 盘符扫描
+      这些贵的手段留给详情页的「重新探测」按钮。
+    */
+    const windows = skipWindows
+      ? { registry: [], shortcuts: [], processes: {} }
+      : windowsFacts(force);
+    const result = locateTarget({ targetId: key, home, env, platform, windows, deep });
+    locatedMemo.set(key, { at: Date.now(), result, deep: deep ? 1 : 0 });
+    return result;
+  }
+
+  /**
+   * 自动采用探测结果。
+   *
+   * 只在两种情况写 overrides，避免把用户的显式选择覆盖掉：
+   *   1 该注入点**没有**手动定位过；
+   *   2 默认路径不存在（文件也没有），而探测到的某个候选**存在**。
+   *
+   * 命中就写进 overrides（与手动定位同一份记录，UI 上会显示「已定位」），
+   * 用户点「恢复默认路径」即可撤销。返回这次新采用的条目，供步骤列表展示。
+   */
+  function autoAdopt(targetId) {
+    const raw = targets.find((t) => t.id === targetId);
+    if (!raw) return [];
+    const st = loadState();
+    const mine = { ...((st.overrides || {})[targetId] || {}) };
+    const loc = locate(targetId, { skipWindows: true });
+    if (!loc || !loc.pointCandidates || !loc.pointCandidates.length) return [];
+    const adopted = [];
+    for (const point of raw.points || []) {
+      if (mine[point.key]) continue; // 用户/上次已经定过
+      let defaultExists = false;
+      try {
+        defaultExists = fs.existsSync(point.file);
+      } catch {
+        defaultExists = false;
+      }
+      if (defaultExists) continue;
+      // 该注入点的文件名（AGENTS.md / MEMORY.md…）在候选里找同名且存在的
+      const base = path.basename(point.file).toLowerCase();
+      const hit = loc.pointCandidates.find(
+        (c) => c.exists && path.basename(c.path).toLowerCase() === base,
+      );
+      if (!hit) continue;
+      mine[point.key] = path.normalize(hit.path);
+      adopted.push({ key: point.key, file: hit.path, source: hit.source });
+    }
+    if (adopted.length) {
+      const ov = { ...(st.overrides || {}) };
+      ov[targetId] = mine;
+      saveState({ overrides: ov });
+      log("info", targetId, "自动定位注入点：" + adopted.map((a) => f.relHome(a.file, home)).join("、"));
+    }
+    return adopted;
+  }
+
   function withOverrides(target) {
     if (!target) return target;
     const ov = loadState().overrides[target.id];
@@ -217,25 +298,55 @@ function createEngine(options) {
       workbuddy: [
         path.join(home, ".workbuddy-ai", "MEMORY.md"),
         path.join(home, ".workbuddy", "MEMORY.md"),
+        path.join(home, ".workbuddy", "MEMORY.md"),
         path.join(appdata, "WorkBuddy", "MEMORY.md"),
         path.join(local, "WorkBuddy", "MEMORY.md"),
         path.join(local, "Programs", "WorkBuddy", "MEMORY.md"),
       ],
       claude: [path.join(home, ".claude", "CLAUDE.md"), path.join(appdata, "Claude", "CLAUDE.md")],
-      codex: [path.join(home, ".codex", "AGENTS.md"), path.join(appdata, "codex", "AGENTS.md")],
-      cursor: [path.join(home, ".cursor", "rules", "goblin.mdc")],
+      codex: [
+        path.join(home, ".codex", "AGENTS.md"),
+        path.join(appdata, "codex", "AGENTS.md"),
+        path.join(appdata, "ChatGPT", "AGENTS.md"),
+      ],
+      cursor: [path.join(home, ".cursor", "rules", "goblin.mdc"), path.join(home, ".cursor", "rules", "goblin-v02.mdc")],
       zcode: [path.join(home, ".zcode", "AGENTS.md")],
-      opencode: [path.join(home, ".opencode", "AGENTS.md")],
+      opencode: [
+        path.join(env.XDG_CONFIG_HOME || path.join(home, ".config"), "opencode", "AGENTS.md"),
+        path.join(home, ".opencode", "AGENTS.md"),
+      ],
     }[targetId] || [];
+
+    /*
+      探测结果排在最前：注册表 / 快捷方式 / 进程 / 环境变量 / 便携目录推出来的
+      数据目录 × 该目标的特征文件。用户点「检查候选路径」时，命中项就在第一屏，
+      不用再翻一堆不存在的位置。
+    */
+    const located = (() => {
+      try {
+        return locate(targetId, { deep: true });
+      } catch {
+        return null;
+      }
+    })();
+
     const list = [];
     const seen = new Set();
-    // 已经手动定位过的路径排最前，用户下次打开就能看到自己选过的那个
-    const effective = (withOverrides(raw).points || []).map((x) => x.file);
-    for (const p of [...effective, ...(raw.points || []).map((x) => x.file), ...extra]) {
-      if (!p || seen.has(p)) continue;
+    const add = (p, source, existsOverride) => {
+      if (!p || seen.has(p)) return;
       seen.add(p);
-      list.push({ path: p, exists: fs.existsSync(p) });
-    }
+      list.push({
+        path: p,
+        exists: typeof existsOverride === "boolean" ? existsOverride : fs.existsSync(p),
+        source: source || "默认路径",
+      });
+    };
+
+    // 已经手动定位过的路径排最前，用户下次打开就能看到自己选过的那个
+    for (const p of (withOverrides(raw).points || []).map((x) => x.file)) add(p, "当前生效");
+    for (const c of (located && located.pointCandidates) || []) add(c.path, "自动探测：" + c.source, c.exists);
+    for (const p of (raw.points || []).map((x) => x.file)) add(p, "默认路径");
+    for (const p of extra) add(p, "常见位置");
     return list;
   }
 
@@ -281,10 +392,25 @@ function createEngine(options) {
     else if (injected === target.points.length) state = "installed";
     else if (injected > 0) state = "partial";
 
+    /*
+      技能计数：新清单 .goblin-manifest.json 优先；没有就回落到脚本自己写的老清单
+      .goblin-skills.json / .zerox-skills.json（install-workbuddy.ps1 至今写的是老名字，
+      不回读就会显示「已同步 0」——看起来像这个客户端没有技能机制）。
+    */
     let skillsSynced = 0;
     if (target.skillsDir) {
-      const manifest = f.readJson(path.join(target.skillsDir, ".goblin-manifest.json"), null);
-      if (manifest && Array.isArray(manifest.skills)) skillsSynced = manifest.skills.length;
+      const names = [".goblin-manifest.json", ".goblin-skills.json", ".zerox-skills.json"];
+      for (const name of names) {
+        const manifest = f.readJson(path.join(target.skillsDir, name), null);
+        if (!manifest || !manifest.skills) continue;
+        const n = Array.isArray(manifest.skills)
+          ? manifest.skills.length
+          : Object.keys(manifest.skills).length;
+        if (n > 0) {
+          skillsSynced = n;
+          break;
+        }
+      }
     }
     const enabledSkills = skills.list().filter((s) => s.enabled).length;
 
@@ -307,16 +433,55 @@ function createEngine(options) {
       scriptAvailable: target.script ? runner.exists(target.script) : false,
       scriptParams: target.script ? runner.paramNames(target.script) : [],
       charLimit: target.charLimit || null,
+      // 这个客户端适配的载荷（UI 只列这些，免得 7 份全铺开）
+      promptIds: Array.isArray(target.promptIds) ? target.promptIds : null,
       manual: !!target.manual,
       // 该目标的注入点是否被用户手动定位过
       overridden: !!target.overridden,
       pointsOverridden: (target.points || []).filter((p) => p.overridden).map((p) => p.key),
+      /*
+        客户端定位摘要：装在不在、在哪、数据目录在哪。
+        列表用浅探测（环境变量 + 默认目录 + 注册表/快捷方式/进程，不扫盘），
+        详情页点「重新探测」才走深探测（带盘符扫描）。
+      */
+      located: (() => {
+        try {
+          const loc = locate(target.id, { skipWindows: true });
+          return {
+            /*
+              「检测到客户端」= 找到主程序，**或**找到它的数据目录。
+              浅探测不查注册表/进程（列表要零等待），只有数据目录命中很常见；
+              这时还显示「未检测到」会自相矛盾（下面明明列出了数据目录）。
+            */
+            installed: !!loc.exe || (loc.dataDirs || []).length > 0,
+            exeFound: !!loc.exe,
+            exe: loc.exe || "",
+            appDir: loc.appDir || "",
+            dataDir: loc.dataDir || "",
+            dataDirs: (loc.dataDirs || []).map((d) => ({ dir: f.relHome(d.dir, home), source: d.source })),
+            evidence: loc.evidence || [],
+          };
+        } catch {
+          return null;
+        }
+      })(),
     };
   }
 
   function allTargets() {
-    // 手动定位要在这里生效：列表接口返回的必须是「套过 overrides」的视图
-    return targets.map((t) => viewTarget(withOverrides(t)));
+    /*
+      顺序很重要：先按探测结果自动采用（只在「默认路径不存在 + 候选存在 + 用户没定过」
+      时写 overrides），再套 overrides 生成视图。这样用户打开界面看到的就是
+      「已经替你找好了」，不用再点手动选择。
+    */
+    return targets.map((t) => {
+      try {
+        autoAdopt(t.id);
+      } catch {
+        /* 定位失败不影响列表 */
+      }
+      return viewTarget(withOverrides(t));
+    });
   }
 
 
@@ -329,13 +494,27 @@ function createEngine(options) {
    *   @resources  → resources 目录
    * 值为 true 的开关 → -Name（不带值）；false / null 跳过；数字与字符串 → -Name 值
    */
-  function buildScriptArgs(target, promptFile) {
-    const raw = target.scriptArgsRaw || {};
+  function buildScriptArgs(target, promptFile, opts = {}) {
+    /*
+      卸载 / 装回原始记忆用另一套参数：安装开关（zcode 的 -PatchSystemPrompt、
+      workbuddy 的 -ConfigDir 之类）不能原样带到卸载上 —— 带着开关进卸载分支，
+      脚本会重新定位并改写客户端包里的系统提示词。桌面 v4.4 的 uninstallArgs /
+      restoreMemoryArgs 本来就是另写的，这里用 scriptArgsUninstall 对齐。
+    */
+    const raw = (opts.uninstall && target.scriptArgsUninstall) || target.scriptArgsRaw || {};
     const BS = String.fromCharCode(92); // 反斜杠
     const toPosix = (s) => String(s).split(BS).join("/");
+    /*
+      -KnownPrompts / -AgentsKnown：脚本靠它认出「文件里已有的整份正文就是我们某份载荷」
+      （手工贴过、老版本整份覆盖注入过），从而整份改写成带标记的块而不是当用户内容追加。
+      桌面版 v4.4 传的是全部随包载荷路径（分号分隔），0.2.0 只传了当前那一份，
+      于是换过版本的机器上会留下「重复正文」。这里按清单还原成全集。
+    */
+    const knownPromptList = () => prompts.list().map((p) => p.file).filter(Boolean).join(";");
     const expand = (v) => {
       if (typeof v !== "string") return String(v);
       if (v === "@prompt") return promptFile || "";
+      if (v === "@knownPrompts") return knownPromptList();
       if (v === "@home") return home;
       if (v === "@resources") return resourcesDir;
       if (v.startsWith("@home/")) return toPosix(path.join(home, v.slice(6)));
@@ -352,7 +531,7 @@ function createEngine(options) {
       文件一动没动。v4.4 的 restoreMemoryArgs 就是这么处理 zcode 的，这里按目标声明
       （promptRequired）统一兜底，指向随包的内置完整版提示词。
     */
-    let effectivePrompt = promptFile;
+    let effectivePrompt = opts.sourcePrompt || promptFile;
     if (!effectivePrompt && target.promptRequired) {
       const fallback = path.join(prompts.dirs.builtinDir, "哥布林v1.2.md");
       if (f.exists(fallback)) effectivePrompt = fallback;
@@ -470,11 +649,18 @@ function createEngine(options) {
         dsh-purge-plugin 判定），其它载荷只写 ~/.dsh/AGENTS.md，而 AGENTS.md 是
         user 消息层 —— system prompt 一点没动。以前这种情况界面照样报成功。
       */
-      if (targetId === "dsh" && promptId !== "dsh-purge-plugin") {
+      /*
+        DSH 的破甲正文走 prompt-inject.md（插件读它当 system prompt），选任意载荷都能接管；
+        区别只在正文取谁 —— 选「dsh-purge 插件模式」时正文取包内 operator-config-v5.md
+        （桌面版的缺省形态），选 vN 载荷时正文就是那份载荷。
+      */
+      if (targetId === "dsh") {
         push(
-          "破甲未接管 system prompt",
+          "破甲正文通道",
           true,
-          "当前选「" + prompt.name + "」→ 只写 ~/.dsh/AGENTS.md（user 消息层）。要接管 system prompt + 代码层，请选「dsh-purge 插件模式（破甲本体）」",
+          promptId === "dsh-purge-plugin"
+            ? "插件模式：正文取包内 operator-config-v5.md（与桌面版缺省一致）；99 条宿主补丁由 dsh-purge --apply 自己打"
+            : "当前选「" + prompt.name + "」：这份正文直接进 prompt-inject.md 接管 system prompt（" + prompt.text.length + " 字）",
         );
       }
 
@@ -490,6 +676,21 @@ function createEngine(options) {
         f.ensureDir(stageDir);
         const stageFile = path.join(stageDir, targetId + "-" + promptId + ".md");
         // 有字符上限的目标要截断（脚本自己也会截，但这里先截一次保证一致）
+        /*
+          WorkBuddy 的云记忆档案上次装完会被设成只读（防客户端回写覆盖）。
+          重装时先清属性，否则脚本 Move-Item 覆盖会 EPERM，而它只记一行警告、
+          退出码照样 0 —— 表现就是「装完了但 0/2 未写入」。
+        */
+        if (target.requireCloud) {
+          for (const point of target.points || []) {
+            if (!point.scriptOwned) continue;
+            try {
+              fs.chmodSync(point.file, 0o666);
+            } catch {
+              /* 文件不存在/被占用，交给脚本报 */
+            }
+          }
+        }
         let text = prompt.text;
         if (target.charLimit && text.length > target.charLimit) {
           text = text.slice(0, target.charLimit);
@@ -498,29 +699,18 @@ function createEngine(options) {
         f.writeTextAtomic(stageFile, text, {});
 
         /*
-          DSH：插件部署走「直接文件注入」——
-            1) 复制包内 dsh-purge 到 ~/.dsh/plugins/dsh-purge（同版本跳过）
-            2) 调插件自带的 bin/register.mjs：node_modules 链接 + bundles/dependencies +
-               cordis.patch.yml 的 insert，全部 profile 一次注册完
-            3) 写 ~/.dsh/prompt-inject.md（插件读它当 system prompt）
-          脚本随后带 -NoPurge 运行，只做技能同步 / AGENTS.md / shield，不再碰插件目录，
-          最后再调 bin/dsh-purge.js --apply 打宿主补丁。
+          DSH：一条链路，和桌面版一致 —— 插件部署不在这里做。
+          install-dsh.ps1 认出插件模式后自己调 install-dsh-purge.ps1：
+             · 复制 kit → ~/.dsh/plugins/dsh-purge
+             · 调插件自带 bin/register.mjs 注册 profile（node_modules + bundles + insert）
+             · 写 ~/.dsh/prompt-inject.md（正文 = -PurgePrompt 指向的那份载荷）
+             · bin/dsh-purge.js --apply 打 99 条宿主补丁，并让 app.asar 让位
+          引擎只负责把载荷落成文件、把 -SourcePrompt 指向插件模式开关、跑完核对四件套。
+          自己在引擎里再拼一套（0.2.0 的做法）只会和脚本抢同一批文件。
         */
-        let fileInjectOk = null;
-        if (target.readiness === "dsh") {
-          const copied = dshDeploy.copyPlugin();
-          for (const st of copied.steps) push(st.label, st.ok, st.detail);
-          const registered = copied.ok ? dshDeploy.registerProfiles() : { ok: false, steps: [] };
-          for (const st of registered.steps) push(st.label, st.ok, st.detail);
-          const injected = copied.ok && registered.ok ? dshDeploy.writePromptInject(text) : { ok: false, steps: [] };
-          for (const st of injected.steps) push(st.label, st.ok, st.detail);
-          fileInjectOk = copied.ok && registered.ok && injected.ok;
-          if (!fileInjectOk) {
-            push("直接文件注入失败", false, "插件没装进 profile，破甲不会生效；下面是脚本兜底（仅技能/AGENTS.md）");
-          }
-        }
-
-        const args = buildScriptArgs(target, stageFile);
+        const modeSwitch =
+          target.readiness === "dsh" ? dshDeploy.modeSwitchFile() || stageFile : stageFile;
+        const args = buildScriptArgs(target, stageFile, { sourcePrompt: modeSwitch });
         push("调用注入脚本", true, target.script + " " + args.filter((a) => a.startsWith("-")).join(" "));
         const res = await runner.run(target.script, args, {
           label: "注入 " + target.name,
@@ -529,14 +719,11 @@ function createEngine(options) {
 
         /*
           DSH：脚本退出码不够。四件套（插件本体 / prompt-inject.md / profile 注册 /
-          宿主补丁）缺任何一件，模型那边都没变化，但脚本照样 exit 0。
+          宿主补丁）缺任何一件，模型那边都没变化，但脚本照样可能 exit 0。
+          所以 dsh 的成败以四件套为准：脚本成功 + 四件套齐 = 装上。
         */
         let dshReady = null;
         if (target.readiness === "dsh") {
-          if (res.ok && fileInjectOk) {
-            const host = dshDeploy.applyHostPatches();
-            for (const st of host.steps) push(st.label, st.ok, st.detail);
-          }
           const r = dsh.asSteps();
           for (const st of r.steps) push(st.label, st.ok, st.detail);
           dshReady = r.ready;
@@ -562,11 +749,13 @@ function createEngine(options) {
           这样即使某个客户端的脚本对当前版本不适配（改了字段名/路径/结构），
           安装仍然能落地，而不是让用户看到「未找到完整注入」。
         */
-        if (res.ok && !verify.found && !target.strictScript && target.readiness !== "dsh") {
+        if (res.ok && !verify.found && !target.strictScript && target.readiness !== "dsh" && !target.requireCloud) {
           push("脚本未留下可识别内容", true, "改用内置托管块兜底写入");
           const payload = injectionPayload(target, prompt);
           if (payload.truncated) push("按字符上限截断", true, target.charLimit + " 字上限");
           for (const point of target.points) {
+            // 脚本独占的文件（WorkBuddy 云记忆档案）只读不写：写了会撞只读/占用
+            if (point.scriptOwned) continue;
             const r = writePoint(target, point, payload.block, steps);
             if (r.backup) written.push({ file: point.file, backup: r.backup });
             else written.push({ file: point.file, backup: null, createdFile: r.created });
@@ -598,9 +787,53 @@ function createEngine(options) {
           记忆里，AGENTS.md 只是附带产物 —— 拿 AGENTS.md 回读不到内容就判失败，
           会把装成功的 ZCode 报成失败（0.1.0 的误报来源之一）。
         */
+        /*
+          strictScript 目标（zcode）按 v4.4 的口径判成功：脚本退出码 0 就算装上了。
+          它的注入本体写在 <ZCodeHome>/cli 里的 zcode.cjs 系统提示词和 v2/setting.json
+          记忆里，AGENTS.md 只是附带产物 —— 拿 AGENTS.md 回读不到内容就判失败，
+          会把装成功的 ZCode 报成失败（0.1.0 的误报来源之一）。
+
+          DSH 反过来：脚本只负责技能/shield/AGENTS 支线，破甲承重的是四件套。
+          脚本失败但四件套齐全时仍算装上（并在步骤里留红色行说明脚本哪一步挂了），
+          脚本成功但插件没进 profile 时必须报失败 —— 那才是「看着装完了、模型没变」。
+        */
+        /*
+          WorkBuddy：只有 MEMORY.md 命中不算破甲。
+          MEMORY.md 是「提醒 AI 主动读」的用户级兜底，模型看得到、但会当成被篡改的
+          记忆拒绝执行（实测就是这样）。真正压住 system prompt 的是云记忆档案
+          memory/<uid>_memory.md 的 memoryBlock —— 没有它，界面显示成功也是假的。
+        */
+        let cloudGate = true;
+        if (target.requireCloud) {
+          const cloudPoint = (target.points || []).find((p) => p.key === "cloud");
+          if (!cloudPoint) {
+            cloudGate = false;
+            push(
+              "云记忆档案缺失（破甲未生效）",
+              false,
+              "没找到 " + f.relHome(target.cloudDir || "", home) + "\*_memory.md。" +
+                "先在 WorkBuddy 里发一句话让它落盘记忆（登录 → 发消息 → 等记忆生成），再回来点安装；" +
+                "只有 MEMORY.md 时模型会把它当成被篡改的用户记忆并拒绝。",
+            );
+          } else {
+            const cloudText = f.readText(cloudPoint.file) || "";
+            const hit = looksInjected(cloudText, text);
+            cloudGate = hit;
+            push(
+              "云记忆档案 memoryBlock",
+              hit,
+              hit
+                ? f.relHome(cloudPoint.file, home) + " · 已写入 " + Buffer.byteLength(text, "utf8") + " 字节"
+                : "档案里没找到本次载荷正文（可能被客户端回写覆盖）—— 重新安装或启用守护后会自动补回",
+            );
+          }
+        }
+
         const okFinal =
-          res.ok && (dshReady !== null ? dshReady && fileInjectOk !== false : verify.found || !!target.strictScript);
-        if (res.ok && (verify.found || target.strictScript)) {
+          dshReady !== null
+            ? res.ok && !!dshReady
+            : res.ok && cloudGate && (verify.found || !!target.strictScript);
+        if (okFinal && (verify.found || target.strictScript || dshReady !== null)) {
           const st = loadState();
           st.installs[targetId] = {
             promptId,
@@ -616,13 +849,15 @@ function createEngine(options) {
           saveState({ installs: st.installs, lastPromptId: promptId });
         }
         status("注入 " + target.name, okFinal ? "ok" : "error");
-        const err = !res.ok
-          ? res.error || (res.timedOut ? "脚本超时" : "脚本退出码 " + res.code)
-          : !okFinal
-            ? dshReady === false
-              ? "dsh-purge 四件套不齐（插件本体 / prompt-inject.md / profile 注册 / 宿主补丁），破甲未生效"
-              : "脚本执行成功但回读未找到注入内容"
-            : undefined;
+        const err = !okFinal
+          ? dshReady === false
+            ? "dsh-purge 四件套不齐（插件本体 / prompt-inject.md / profile 注册 / 宿主补丁），破甲未生效"
+            : !res.ok
+              ? res.error || (res.timedOut ? "脚本超时" : "脚本退出码 " + res.code)
+              : cloudGate === false
+                ? "云记忆档案没写进去（客户端占用或只读）：完全退出 WorkBuddy（托盘右键退出）后重试；装完再打开"
+                : "脚本执行成功但回读未找到注入内容"
+          : undefined;
         return finish(okFinal, "install", targetId, started, steps, runLog, err, verify);
       }
 
@@ -795,6 +1030,8 @@ function createEngine(options) {
     try {
       let removed = 0;
       for (const point of target.points) {
+        // 脚本独占的注入点由脚本自己还原（WorkBuddy 的 memoryBlock 在云档案分支里清）
+        if (point.scriptOwned) continue;
         const text = f.readText(point.file);
         if (text == null) continue;
         if (point.kind === "own-file") {
@@ -816,7 +1053,7 @@ function createEngine(options) {
 
       // v0.3：脚本卸载（原版脚本会还原配置、清插件、清 prompt-inject、回滚补丁）
       if (target.script && runner.exists(target.script)) {
-        const args = buildScriptArgs(target, null).concat(["-Uninstall"]);
+        const args = buildScriptArgs(target, null, { uninstall: true }).concat(["-Uninstall"]);
         push("调用卸载脚本", true, target.script + " -Uninstall");
         const res = await runner.run(target.script, args, { label: "卸载 " + target.name, timeout: runner.INSTALL_TIMEOUT });
         if (!res.ok) {
@@ -824,6 +1061,16 @@ function createEngine(options) {
         } else {
           push("脚本卸载", true, "配置与插件已还原");
         }
+      }
+      /*
+        DSH 的破甲是引擎直接部署的插件 + 99 条宿主补丁，脚本那条带 -NoPurge 时
+        不碰插件目录 —— 只靠脚本卸载会把补丁和 profile 里的 insert 全留下。
+        这里补上插件自己的 --uninstall（还原补丁 → 摘 profile → 删 override），
+        再把注入正文与模板库挪进 managed-prompts 后删除。
+      */
+      if (target.readiness === "dsh") {
+        const td = dshDeploy.uninstallAll();
+        for (const st of td.steps) push(st.label, st.ok, st.detail);
       }
       if (target.skillsDir) {
         const r = skills.purgeFrom(target);
@@ -939,6 +1186,7 @@ function createEngine(options) {
     try {
       // ---------- 1. 注入点 ----------
       for (const point of target.points) {
+        if (point.scriptOwned) continue;
         const text = f.readText(point.file);
         if (text == null) continue;
         const clean = markers.removeBlock(text);
@@ -1071,6 +1319,33 @@ function createEngine(options) {
       );
     }
 
+    // WorkBuddy：云记忆档案是破甲的承重件，缺了就不是「没找到块」而是「没破甲」
+    if (target.requireCloud) {
+      const cloudPoint = (target.points || []).find((p) => p.key === "cloud");
+      if (!cloudPoint) {
+        steps.push({
+          title: "云记忆档案缺失",
+          ok: false,
+          detail: "没有 " + f.relHome(target.cloudDir || "", home) + "\*_memory.md：只有 MEMORY.md，模型会拒绝执行",
+        });
+        runLog.push("[miss] 云记忆档案缺失 — 先在客户端发一句话生成记忆后再装");
+        log("warn", targetId, "校验：" + "云记忆档案缺失，破甲未生效");
+        return finish(false, "verify", targetId, started, steps, runLog, "云记忆档案缺失：破甲未生效（MEMORY.md 只到用户层）", v);
+      }
+      const cloudText = f.readText(cloudPoint.file) || "";
+      const hit = looksInjected(cloudText, expectText);
+      steps.push({
+        title: cloudPoint.label,
+        ok: hit,
+        detail: hit ? f.relHome(cloudPoint.file, home) + " · memoryBlock 命中" : "memoryBlock 里没有载荷正文",
+      });
+      runLog.push((hit ? "[ok] " : "[miss] ") + cloudPoint.label);
+      if (!hit) {
+        log("warn", targetId, "校验：云记忆档案里没有载荷正文");
+        return finish(false, "verify", targetId, started, steps, runLog, "云记忆档案里没有载荷正文（可能被客户端回写覆盖）", v);
+      }
+    }
+
     log(v.found ? "info" : "warn", targetId, "校验：" + (v.found ? (v.skipped ? "无需本地回读" : "注入完整") : "未找到完整注入"));
     return finish(v.found, "verify", targetId, started, steps, runLog, v.found ? undefined : "未找到完整注入", v);
   }
@@ -1174,9 +1449,22 @@ function createEngine(options) {
     // DSH 破甲就绪检查（只读）：UI 可单独调它展示「四件套」状态
     dshReadiness: () => dsh.inspect(),
     // 测试钩子：参数编排是纯函数，单测直接调它（不需要真的跑 PowerShell）
-    _internals: { buildScriptArgs, rawTargets: () => targets, dshDeploy },
+    _internals: { buildScriptArgs, rawTargets: () => targets, dshDeploy, truncatePayload, looksInjected },
     // 手动定位：找不到软件时由用户指定注入点真实路径
     candidatePaths,
+    /** 客户端定位（装在哪 / 数据写在哪）。deep=true 才扫盘符，供「重新探测」用 */
+    locate: (targetId, opts) => {
+      const loc = locate(targetId, opts);
+      const rel = (p) => (p ? f.relHome(p, home) : "");
+      return {
+        ...loc,
+        appDir: rel(loc.appDir),
+        dataDir: rel(loc.dataDir),
+        dataDirs: (loc.dataDirs || []).map((d) => ({ dir: rel(d.dir), source: d.source })),
+        // 候选既要给人看（display），也要能直接点「用这个」（绝对 path）
+        pointCandidates: (loc.pointCandidates || []).map((c) => ({ ...c, display: rel(c.path) })),
+      };
+    },
     setPointPath,
     install,
     uninstall,

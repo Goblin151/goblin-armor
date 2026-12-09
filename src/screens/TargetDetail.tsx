@@ -9,7 +9,7 @@ import {
   Trash2,
   Zap,
 } from "lucide-react";
-import type { CandidatePath, RunResult } from "../types";
+import type { CandidatePath, LocateResult, RunResult } from "../types";
 import { useStore } from "../store/store";
 import { navigate } from "../lib/router";
 import { cx, formatDuration, percent, shortPath } from "../lib/format";
@@ -38,16 +38,22 @@ export default function TargetDetail({ id }: TargetDetailProps) {
   const target = targets.find((item) => item.id === id);
   const [promptId, setPromptId] = useState("");
   const [cands, setCands] = useState<CandidatePath[] | null>(null);
+  /** 「重新探测」的深探测结果（覆盖 target.located 的浅探测摘要） */
+  const [loc, setLoc] = useState<LocateResult | null>(null);
+  const [locating, setLocating] = useState(false);
   const [lastRun, setLastRun] = useState<RunResult | null>(null);
   const [confirmUninstall, setConfirmUninstall] = useState(false);
 
   useEffect(() => {
     if (!target) return;
     setPromptId((current) => {
-      if (current && prompts.some((prompt) => prompt.id === current)) return current;
-      const byName = prompts.find((prompt) => prompt.name === target.installedPrompt);
-      const recommended = prompts.find((prompt) => prompt.recommendedFor.includes(target.id));
-      return byName?.id ?? recommended?.id ?? prompts[0]?.id ?? "";
+      const pool = target.promptIds?.length
+        ? prompts.filter((prompt) => (target.promptIds || []).includes(prompt.id))
+        : prompts;
+      if (current && pool.some((prompt) => prompt.id === current)) return current;
+      const byName = pool.find((prompt) => prompt.name === target.installedPrompt);
+      const recommended = pool.find((prompt) => prompt.recommendedFor.includes(target.id));
+      return byName?.id ?? recommended?.id ?? pool[0]?.id ?? "";
     });
   }, [target, prompts]);
 
@@ -66,7 +72,14 @@ export default function TargetDetail({ id }: TargetDetailProps) {
   }
 
   const written = target.points.filter((point) => point.hasBlock).length;
-  const selectedPrompt = prompts.find((prompt) => prompt.id === promptId);
+  /*
+    只列这个客户端真正适配的几个版本（对齐桌面 v4.4：推荐 + 1~2 个备选）。
+    桌面版每个目标就 2~3 个选项，7 份全铺开只会让人不知道该选哪个。
+  */
+  const promptPool = target?.promptIds?.length
+    ? prompts.filter((prompt) => (target.promptIds || []).includes(prompt.id))
+    : prompts;
+  const selectedPrompt = promptPool.find((prompt) => prompt.id === promptId);
   const offersSkills = target.caps.includes("skills");
   const offersPatch = target.caps.includes("patch");
   const cloud = target.caps.includes("cloud");
@@ -183,27 +196,82 @@ export default function TargetDetail({ id }: TargetDetailProps) {
           </Card>
 
           <Card
-            title="找不到这个客户端？"
-            desc="客户端装在非默认位置（虚拟机、便携版、自定义安装目录、OneDrive 重定向）时，默认路径会查不到。先看下面的候选路径，再手动定位一次即可长期生效。"
+            title="客户端定位"
+            desc="自动探测客户端装在哪、数据目录在哪（注册表 / 开始菜单快捷方式 / 运行中的进程 / 环境变量 / 便携目录 / 盘符扫描）。探测到的数据目录会直接当成注入点候选，默认路径不存在时自动采用，不用手动找。"
             actions={
-              <Button
-                variant="ghost"
-                size="sm"
-                icon={<FolderOpen size={12} aria-hidden="true" />}
-                onClick={async () => setCands(await actions.candidates(target.id))}
-              >
-                检查候选路径
-              </Button>
+              <div className="row" style={{ gap: 8 }}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon={<RotateCcw size={12} aria-hidden="true" />}
+                  onClick={async () => {
+                    setLocating(true);
+                    try {
+                      const res = await actions.locate(target.id, true);
+                      setLoc(res);
+                      setCands(await actions.candidates(target.id));
+                    } finally {
+                      setLocating(false);
+                    }
+                  }}
+                >
+                  {locating ? "探测中…" : "重新探测"}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon={<FolderOpen size={12} aria-hidden="true" />}
+                  onClick={async () => setCands(await actions.candidates(target.id))}
+                >
+                  检查候选路径
+                </Button>
+              </div>
             }
           >
-            {cands === null ? (
-              <p className="hint-text">点右上角「检查候选路径」列出本工具查过的所有位置。</p>
-            ) : (
-              <div className="detail-table">
+            {(() => {
+              const info = loc || target.located || null;
+              if (!info) return <p className="hint-text">还没有探测结果。</p>;
+              return (
+                <div className="detail-table">
+                  <div className="path-line">
+                    <StatusDot state={info.installed ? "ok" : "warn"} />
+                    <span className="path-text">{info.installed ? "已找到客户端" : "没找到客户端主程序"}</span>
+                    <Badge tone={info.installed ? "ok" : "warn"}>{info.installed ? "已安装" : "未检测到"}</Badge>
+                  </div>
+                  {info.exe ? (
+                    <div className="path-line">
+                      <StatusDot state="ok" />
+                      <span className="path-text">{shortPath(info.exe)}</span>
+                      <Button variant="ghost" size="sm" onClick={() => void copyText(info.exe)}>
+                        复制路径
+                      </Button>
+                    </div>
+                  ) : null}
+                  {(info.dataDirs || []).map((d) => (
+                    <div key={d.dir} className="path-line">
+                      <StatusDot state="ok" />
+                      <span className="path-text">{shortPath(d.dir)}</span>
+                      <Badge tone="ok">{d.source}</Badge>
+                    </div>
+                  ))}
+                  {info.evidence?.length ? (
+                    <p className="hint-text">判断依据：{info.evidence.join(" · ")}</p>
+                  ) : (
+                    <p className="hint-text">
+                      没命中任何线索时会退回默认路径；装在虚拟机 / 便携版 / 非默认盘时点「重新探测」（会扫盘符，慢一点）。
+                    </p>
+                  )}
+                </div>
+              );
+            })()}
+
+            {cands === null ? null : (
+              <div className="detail-table" style={{ marginTop: 12 }}>
                 {cands.map((c) => (
                   <div key={c.path} className="path-line">
                     <StatusDot state={c.exists ? "ok" : "warn"} />
                     <span className={cx("path-text", !c.exists && "is-empty")}>{shortPath(c.path)}</span>
+                    {c.source ? <Badge tone={c.exists ? "ok" : "warn"}>{c.source}</Badge> : null}
                     <Badge tone={c.exists ? "ok" : "warn"}>{c.exists ? "存在" : "不存在"}</Badge>
                     {c.exists ? (
                       <Button
@@ -245,10 +313,9 @@ export default function TargetDetail({ id }: TargetDetailProps) {
               ) : null}
             </div>
             {target.overridden ? (
-              <p className="hint-text">当前注入点已被手动定位，安装、校验、探针都会走你选的路径。</p>
+              <p className="hint-text">当前注入点已被定位（自动探测或手动选择），安装、校验、探针都走这个路径。</p>
             ) : null}
           </Card>
-
           <Card
             title="版本选择"
             desc="标记为「推荐」的版本与当前客户端的行为最贴合；安装会用所选内容整体替换注入块。"
@@ -258,7 +325,7 @@ export default function TargetDetail({ id }: TargetDetailProps) {
               </Button>
             }
           >
-            <PromptPicker prompts={prompts} value={promptId} onChange={setPromptId} targetId={target.id} disabled={busy !== null} />
+            <PromptPicker prompts={promptPool} value={promptId} onChange={setPromptId} targetId={target.id} disabled={busy !== null} />
             <p className="hint-text picker-hint">
               当前已写入：
               <span className="strong"> {target.installedPrompt ?? "未写入"}</span>

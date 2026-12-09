@@ -58,7 +58,10 @@ const paths = await packager({
   extraResource: [
     path.join(root, "resources", "prompts"),
     path.join(root, "resources", "codex-skills"),
+    // 桌面 v4.4 的技能集：codex / claude / zcode / workbuddy 都按 -SkillsSource codex-skills-v4 下发
+    path.join(root, "resources", "codex-skills-v4"),
     path.join(root, "resources", "prompt-manifest.json"),
+    path.join(root, "resources", "skill-categories.json"),
     // v0.3：原版 8 个 PowerShell 脚本 + dsh-purge-kit（插件本体）
     path.join(root, "resources", "install.ps1"),
     path.join(root, "resources", "install-claude.ps1"),
@@ -68,7 +71,8 @@ const paths = await packager({
     path.join(root, "resources", "install-opencode.ps1"),
     path.join(root, "resources", "install-workbuddy.ps1"),
     path.join(root, "resources", "install-zcode.ps1"),
-    path.join(root, "resources", "kit"),
+    path.join(root, "resources", "dsh-purge-kit"),
+    path.join(root, "resources", "dsh-lazy-pack-v5"),
     path.join(root, "resources", "scripts"),
     path.join(root, "assets", "icon.png"),
   ],

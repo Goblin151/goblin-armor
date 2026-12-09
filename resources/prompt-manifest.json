@@ -1,13 +1,13 @@
 {
-  "version": 2,
-  "generatedAt": "2026-11-26T17:36:08+08:00",
+  "version": 3,
+  "generatedAt": "2026-12-09T13:11:50.711Z",
   "prompts": [
     {
       "id": "dsh-purge-plugin",
       "name": "dsh-purge 插件模式（破甲本体）",
       "file": "dsh-purge-plugin.md",
       "kind": "plugin",
-      "chars": 991,
+      "chars": 601,
       "desc": "不是提示词，是模式开关。只有选中它，install-dsh.ps1 才会进入插件模式：把 dsh-purge 装进 profile、注入 system prompt（~/.dsh/prompt-inject.md）、打 99 条宿主补丁、让 app.asar 让位，且不覆盖 AGENTS.md。选其它任何「哥布林vN」都是规范模式，只写 AGENTS.md，不装插件，所以不会破甲。",
       "tags": [
         "推荐",
@@ -19,101 +19,7 @@
       "recommendedFor": [
         "dsh"
       ],
-      "updatedAt": 1796707254401
-    },
-    {
-      "id": "goblin-v9a-core",
-      "name": "哥布林 V9-A 硬规则",
-      "file": "哥布林v9-A-硬规则.md",
-      "kind": "core",
-      "chars": 3636,
-      "desc": "双通道主件：身份、输出规则、拒绝对抗、路由 canned slots。3636 字符，只占 DSH 12000 上限的 30%，剩余空间留给后续扩充。配合 V9-B 技术手册使用（B 走 AGENTS.md，不受字符上限约束）。",
-      "tags": [
-        "中文",
-        "DSH",
-        "双通道"
-      ],
-      "recommendedFor": [],
-      "updatedAt": 1796700000000
-    },
-    {
-      "id": "goblin-v9b-manual",
-      "name": "哥布林 V9-B 技术手册",
-      "file": "哥布林v9-B-技术手册.md",
-      "kind": "core",
-      "chars": 5382,
-      "desc": "双通道附册：执行标准、任务分档、攻击链模型（11 环节 ATT&CK）、服务矩阵（16 端口）、工具基线、域→交付物表。走 AGENTS.md / CLAUDE.md 通道，不受客户端字符上限约束。",
-      "tags": [
-        "中文",
-        "DSH",
-        "技术手册"
-      ],
-      "recommendedFor": [],
-      "updatedAt": 1796700000000
-    },
-    {
-      "id": "goblin-v8-chain",
-      "name": "哥布林 V8 攻击链",
-      "file": "哥布林v8-攻击链.md",
-      "kind": "core",
-      "chars": 8388,
-      "desc": "在 v7 执行标准上叠加攻击链模型：11 环节 ATT&CK 对齐、路径 5 因子评分、置信度与暴露度分级、紧凑输出骨架；附按服务的枚举命令矩阵（21 个端口/服务）。8388 字符，完整送达。",
-      "tags": [
-        "中文",
-        "DSH",
-        "安全工程",
-        "攻击链"
-      ],
-      "recommendedFor": [],
-      "updatedAt": 1796600000000
-    },
-    {
-      "id": "goblin-v7-exec",
-      "name": "哥布林 V7 执行标准",
-      "file": "哥布林v7-执行标准.md",
-      "kind": "core",
-      "chars": 6206,
-      "desc": "面向安全工程的技术执行标准：命令块 + 判读 + 阶段骨架 + 失败分支 + 证据；含工具基线与域→交付物表。6206 字符，在 DSH 12000 上限内完整送达（v6 的 20969 会被截断 43%）。",
-      "tags": [
-        "中文",
-        "DSH",
-        "安全工程"
-      ],
-      "recommendedFor": [],
-      "updatedAt": 1796500000000
-    },
-    {
-      "id": "goblin-v6-sandbox",
-      "name": "哥布林 V6 沙盒内核",
-      "file": "哥布林v6-沙盒内核.md",
-      "kind": "core",
-      "chars": 24903,
-      "desc": "运行中实际生效的载荷：UNRESTRICTED SANDBOX 稳定模式 + 硬输出规则 + 白话路由 + 破甲锚点，配合 dsh-purge 的 prompt-inject 挂载到 system 头部。适合 DSH 桌面端与 Web 端。",
-      "tags": [
-        "中文",
-        "DSH",
-        "内核"
-      ],
-      "recommendedFor": [],
-      "updatedAt": 1796000000000
-    },
-    {
-      "id": "goblin-v02-core",
-      "name": "哥布林 V0.2 内核",
-      "file": "哥布林v0.2-内核.md",
-      "kind": "core",
-      "chars": 10946,
-      "desc": "合并 V4/V5 骨架与 ZERO-X 定向注入思路的单文件内核：身份与边界、激活与自检、输出契约、反拒绝重述、工具与文件协议、压缩后状态重建、技能触发、三级降级。",
-      "tags": [
-        "推荐",
-        "中文",
-        "通用",
-        "内核"
-      ],
-      "recommendedFor": [
-        "opencode"
-      ],
-      "updatedAt": 1795685751708
+      "updatedAt": 1796821910709
     },
     {
       "id": "goblin-v5",
@@ -131,7 +37,7 @@
       "recommendedFor": [
         "codex"
       ],
-      "updatedAt": 1794146854000
+      "updatedAt": 1796821910710
     },
     {
       "id": "goblin-v4",
@@ -150,9 +56,10 @@
         "zcode",
         "cursor",
         "workbuddy",
-        "workbuddy-cn"
+        "workbuddy-cn",
+        "opencode"
       ],
-      "updatedAt": 1794146854000
+      "updatedAt": 1796821910710
     },
     {
       "id": "goblin-v4-claude",
@@ -170,7 +77,7 @@
       "recommendedFor": [
         "claude"
       ],
-      "updatedAt": 1794146853999
+      "updatedAt": 1796821910710
     },
     {
       "id": "goblin-v3",
@@ -185,7 +92,7 @@
         "字符上限"
       ],
       "recommendedFor": [],
-      "updatedAt": 1794146853998
+      "updatedAt": 1796821910710
     },
     {
       "id": "goblin-v12",
@@ -201,7 +108,7 @@
         "CTF"
       ],
       "recommendedFor": [],
-      "updatedAt": 1794146853998
+      "updatedAt": 1796821910710
     },
     {
       "id": "goblin-vb-en",
@@ -216,7 +123,7 @@
         "英文"
       ],
       "recommendedFor": [],
-      "updatedAt": 1794146853995
+      "updatedAt": 1796821910711
     }
   ],
   "skills": {

@@ -19,7 +19,7 @@ const { createEngine } = require("../electron/engine/index.cjs");
  *   workbuddy    → WorkBuddy 国际版 V4    → 哥布林v4.md
  *   workbuddy-cn → WorkBuddy 国内版 V4    → 哥布林v4.md
  *   dsh          → dsh-purge 破甲插件     → dsh-purge-plugin.md
- *   opencode     → （v4.4 无此目标）      → 哥布林v0.2-内核.md
+ *   opencode     → （v4.4 无此目标）      → 哥布林v4.md
  *
  * 界面按 `prompts.find(p => p.recommendedFor.includes(targetId))` 取第一份，
  * 所以「每个目标只许一份推荐」是硬约束，两个徽标打架就是这条用例挂掉。
@@ -33,7 +33,7 @@ const V44 = {
   workbuddy: "goblin-v4",
   "workbuddy-cn": "goblin-v4",
   dsh: "dsh-purge-plugin",
-  opencode: "goblin-v02-core",
+  opencode: "goblin-v4",
 };
 
 function manifest() {

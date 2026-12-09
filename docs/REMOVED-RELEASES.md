@@ -512,7 +512,7 @@ v6 的锚法更适合会被压缩上下文的长会话：模式声明压在最�
 
 ### dsh-purge 配置
 
-`resources/kit/dsh-purge/` 保持 1.1.71-rc2.14.2（与运行中 `~/.dsh/plugins/dsh-purge` 逐文件一致）。实际生效的是 profile 侧精简配置：
+`resources/dsh-purge-kit/` 保持 1.1.71-rc2.14.2（与运行中 `~/.dsh/plugins/dsh-purge` 逐文件一致）。实际生效的是 profile 侧精简配置：
 
 ```yaml
 - id: dsh-purge

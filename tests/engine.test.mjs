@@ -114,17 +114,23 @@ test("安装保留用户原有内容，备份落到 userData/backups", async () 
   assert.ok(backups.length >= 1);
 });
 
-test("字符上限截断（workbuddy 2000 字）：保留头尾，牺牲中段", async () => {
+test("载荷裁剪：保留头尾，牺牲中段（truncatePayload 直接测）", () => {
   const sb = sandbox({ promptChars: 5000 });
-  const res = await sb.engine.install({ targetId: "workbuddy", promptId: "test-core" });
-  assert.equal(res.ok, true);
-  const text = fs.readFileSync(path.join(sb.home, ".workbuddy-ai", "MEMORY.md"), "utf8");
-  assert.ok(text.includes("字上限裁剪"), "应标注裁剪位置");
-  const block = markers.parseFirst(text);
-  assert.ok(block.body.length <= 2000, "块体不超过客户端上限");
-  // 头部（身份）与尾部（规则/锚）都要在，中段可以丢
-  assert.ok(block.body.includes("测试内核"), "头部保留");
-  assert.ok(block.body.trimEnd().endsWith("以「哥布林」为激活词。"), "尾部保留");
+  const long = "头".repeat(3000) + "中".repeat(2000) + "尾".repeat(500);
+  const r = sb.engine._internals.truncatePayload(long, 2000);
+  assert.equal(r.truncated, true);
+  assert.ok(r.text.length <= 2000, "不超过上限");
+  assert.ok(r.text.startsWith("头"), "头部保留");
+  assert.ok(r.text.endsWith("尾"), "尾部保留");
+  assert.ok(r.text.includes("字上限裁剪"), "缺口有标注");
+});
+
+test("WorkBuddy 不再按 2000 字截断载荷（对齐桌面：云记忆上限 10000）", () => {
+  const sb = sandbox({ promptChars: 5000 });
+  for (const id of ["workbuddy", "workbuddy-cn"]) {
+    const t = sb.engine._internals.rawTargets().find((x) => x.id === id);
+    assert.equal(t.charLimit, undefined, id + " 不应再截断：截断会把云记忆的 10000 预算浪费掉一半");
+  }
 });
 
 test("技能同步与回收", async () => {

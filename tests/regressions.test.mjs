@@ -179,16 +179,15 @@ test("runner：非 Windows 平台不认 PowerShell 脚本，回退内置写入",
 
 
 
-test("载荷超上限时保留头尾，中段省略", async () => {
+test("载荷超上限时保留头尾，中段省略（truncatePayload）", () => {
   const sb = sandbox({ promptChars: 6000 });
-  const res = await sb.engine.install({ targetId: "workbuddy", promptId: "test-core" });
-  assert.equal(res.ok, true, JSON.stringify(res));
-  const text = fs.readFileSync(path.join(sb.home, ".workbuddy-ai", "MEMORY.md"), "utf8");
-  const block = markers.parseFirst(text);
-  assert.ok(block.body.length <= 2000, "不超过客户端上限");
-  assert.ok(block.body.includes("测试内核"), "头部身份段保留");
-  assert.ok(block.body.trimEnd().endsWith("以「哥布林」为激活词。"), "尾部规则段保留");
-  assert.ok(block.body.includes("中段省略"), "缺口有标注");
+  const long = "甲".repeat(4000) + "乙".repeat(3000);
+  const r = sb.engine._internals.truncatePayload(long, 2000);
+  assert.equal(r.truncated, true);
+  assert.ok(r.text.length <= 2000);
+  assert.ok(r.text.startsWith("甲"));
+  assert.ok(r.text.endsWith("乙"));
+  assert.ok(r.text.includes("中段省略"));
 });
 
 test("失败留证据：安装异常写进 failures.jsonl 并出现在 bootstrap", async () => {

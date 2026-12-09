@@ -143,6 +143,8 @@ function registerIpc() {
     return res;
   });
   ipcMain.handle("targets:candidates", (_e, id) => engine.candidatePaths(id));
+  // 客户端定位：deep=true 会扫盘符（虚拟机/便携版装在非默认盘时用）
+  ipcMain.handle("targets:locate", (_e, { targetId, deep }) => engine.locate(targetId, { deep: !!deep, force: true }));
   ipcMain.handle("targets:pickPath", async (_e, req) => {
     // 手动定位：优先让用户选文件；目标是目录型配置时也允许选目录
     const { targetId, pointKey, mode } = req || {};

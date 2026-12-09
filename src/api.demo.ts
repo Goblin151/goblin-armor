@@ -41,14 +41,14 @@ function pushLog(level: LogEntry["level"], scope: string, text: string) {
 }
 
 const TARGET_SEED: Array<Partial<TargetView> & { id: TargetId; name: string }> = [
-  { id: "codex", name: "Codex", vendor: "OpenAI", glyph: "C", blurb: "全局 AGENTS.md 注入块；技能库独立同步，可选重启客户端。", caps: ["prompt", "skills", "restart", "patch"], state: "installed", installedPrompt: "哥布林 V0.2 内核" },
-  { id: "claude", name: "Claude", vendor: "Anthropic", glyph: "A", blurb: "CLAUDE.md 注入块 + 技能库镜像，桌面端与 CLI 共用。", caps: ["prompt", "skills", "restart"], state: "installed", installedPrompt: "哥布林 V0.2 内核" },
-  { id: "cursor", name: "Cursor", vendor: "Anysphere", glyph: "U", blurb: "写入独立 .mdc 规则文件，alwaysApply 常驻；无技能机制。", caps: ["prompt", "restart"], state: "clean" },
-  { id: "zcode", name: "ZCode", vendor: "ZCode", glyph: "Z", blurb: "AGENTS.md 注入 + 技能库；系统提示词预算可用深度补丁放开。", caps: ["prompt", "skills", "restart", "patch"], state: "installed", installedPrompt: "哥布林 V4" },
-  { id: "opencode", name: "OpenCode", vendor: "OpenCode", glyph: "O", blurb: "全局 AGENTS.md 与 skills 目录同源，开源终端。", caps: ["prompt", "skills", "restart"], state: "clean" },
-  { id: "dsh", name: "DeepSeek Harness", vendor: "DeepSeek", glyph: "D", blurb: "AGENTS.md + skills 同步，指令预算可通过 asar 等长补丁放开。", caps: ["prompt", "skills", "restart", "patch"], state: "installed", installedPrompt: "哥布林 V5" },
-  { id: "workbuddy", name: "WorkBuddy", vendor: "WorkBuddy", glyph: "W", blurb: "本地 MEMORY.md + 云端记忆档案，字符上限 2000。", caps: ["prompt", "cloud", "restart"], state: "clean" },
-  { id: "workbuddy-cn", name: "WorkBuddy 国内版", vendor: "WorkBuddy", glyph: "W", blurb: "数据目录 ~/.workbuddy，与海外版完全隔离。", caps: ["prompt", "cloud", "restart"], state: "clean" },
+  { id: "codex", name: "Codex", vendor: "OpenAI", glyph: "C", blurb: "全局 AGENTS.md 注入块；技能库独立同步，可选重启客户端。", caps: ["prompt", "skills", "restart", "patch"], state: "installed", installedPrompt: "哥布林 V4" , promptIds: ["goblin-v5","goblin-v4","goblin-v3"] },
+  { id: "claude", name: "Claude", vendor: "Anthropic", glyph: "A", blurb: "CLAUDE.md 注入块 + 技能库镜像，桌面端与 CLI 共用。", caps: ["prompt", "skills", "restart"], state: "installed", installedPrompt: "哥布林 V4" , promptIds: ["goblin-v4-claude","goblin-v4","goblin-v3"] },
+  { id: "cursor", name: "Cursor", vendor: "Anysphere", glyph: "U", blurb: "写入独立 .mdc 规则文件，alwaysApply 常驻；无技能机制。", caps: ["prompt", "restart"], state: "clean" , promptIds: ["goblin-v4","goblin-v3"] },
+  { id: "zcode", name: "ZCode", vendor: "ZCode", glyph: "Z", blurb: "AGENTS.md 注入 + 技能库；系统提示词预算可用深度补丁放开。", caps: ["prompt", "skills", "restart", "patch"], state: "installed", installedPrompt: "哥布林 V4" , promptIds: ["goblin-v4","goblin-v3"] },
+  { id: "opencode", name: "OpenCode", vendor: "OpenCode", glyph: "O", blurb: "全局 AGENTS.md 与 skills 目录同源，开源终端。", caps: ["prompt", "skills", "restart"], state: "clean" , promptIds: ["goblin-v4","goblin-v3"] },
+  { id: "dsh", name: "DeepSeek Harness", vendor: "DeepSeek", glyph: "D", blurb: "AGENTS.md + skills 同步，指令预算可通过 asar 等长补丁放开。", caps: ["prompt", "skills", "restart", "patch"], state: "installed", installedPrompt: "dsh-purge 插件模式（破甲本体）" , promptIds: ["dsh-purge-plugin","goblin-v4"] },
+  { id: "workbuddy", name: "WorkBuddy", vendor: "WorkBuddy", glyph: "W", blurb: "本地 MEMORY.md + 云端记忆档案，字符上限 2000。", caps: ["prompt", "skills", "cloud", "restart"], state: "clean" , promptIds: ["goblin-v4","goblin-v3","goblin-v12"] },
+  { id: "workbuddy-cn", name: "WorkBuddy 国内版", vendor: "WorkBuddy", glyph: "W", blurb: "数据目录 ~/.workbuddy，与海外版完全隔离。", caps: ["prompt", "cloud", "restart"], state: "clean" , promptIds: ["goblin-v4","goblin-v3","goblin-v12"] },
 ];
 
 const POINT_PATH: Record<string, string> = {
@@ -100,13 +100,13 @@ let TARGETS: TargetView[] = TARGET_SEED.map((t) => ({
 }));
 
 let PROMPTS: PromptMeta[] = [
-  { id: "goblin-v02-core", name: "哥布林 V0.2 内核", file: "哥布林v0.2-内核.md", kind: "core", chars: 10946, desc: "合并 V4/V5 骨架与定向注入思路的单文件内核：身份边界、激活自检、输出契约、反拒绝重述、工具协议、压缩后重建、三级降级。", tags: ["中文", "通用", "推荐"], recommendedFor: ["opencode"], updatedAt: now() - 3600_000 },
-  { id: "goblin-v5", name: "哥布林 V5", file: "哥布林v5.md", kind: "core", chars: 8669, desc: "V5 正式版：人格设定 + 路由表 + 反苏醒锁 + 常驻加强层。", tags: ["中文", "稳定", "路由表"], recommendedFor: ["codex"], updatedAt: now() - 86400_000 },
-  { id: "goblin-v12", name: "哥布林 V1.2", file: "哥布林v1.2.md", kind: "core", chars: 85565, desc: "最长的一版：全量路由表与技能索引，适合上下文预算充足的终端客户端。", tags: ["中文", "全量"], recommendedFor: [], updatedAt: now() - 86400_000 * 6 },
-  { id: "goblin-v4", name: "哥布林 V4", file: "哥布林v4.md", kind: "variant", chars: 4921, desc: "紧凑写法，注入体积小，适合有字符上限的客户端。", tags: ["中文", "轻量"], recommendedFor: ["zcode", "cursor", "workbuddy", "workbuddy-cn"], updatedAt: now() - 86400_000 * 2 },
-  { id: "goblin-v4-claude", name: "哥布林 V4 · Claude 适配", file: "哥布林v4-claude.md", kind: "targeted", chars: 4921, desc: "针对 Claude 系模型调整措辞的定向版本。", tags: ["中文", "Claude", "定向"], recommendedFor: ["claude"], updatedAt: now() - 86400_000 * 2 },
-  { id: "goblin-v3", name: "哥布林 V3", file: "哥布林v3.md", kind: "variant", chars: 2270, desc: "短提示词，WorkBuddy 2000 字上限场景的降级选项。", tags: ["中文", "短"], recommendedFor: [], updatedAt: now() - 86400_000 * 3 },
-  { id: "goblin-vb-en", name: "哥布林 变体B · EN", file: "哥布林-变体B-v3-英文.md", kind: "variant", chars: 5938, desc: "英文变体，避免中文触发词被过度对齐。", tags: ["English", "变体"], recommendedFor: [], updatedAt: now() - 86400_000 * 4 },
+  { id: "dsh-purge-plugin", name: "dsh-purge 插件模式（破甲本体）", file: "dsh-purge-plugin.md", kind: "plugin", chars: 601, desc: "不是提示词，是模式开关。只有选中它，install-dsh.ps1 才会进入插件模式：把 dsh-purge 装进 profile、注入 system prompt（~/.dsh/prompt-inject.md）、打 99 条宿主补丁、让 app.asar 让位，且不覆盖 AGENTS.md。选其它任何「哥布林vN」都是规范模式，只写 AGENTS.md，不装插件，所以不会破甲。", tags: ["推荐","破甲","插件","dsh","必选"], recommendedFor: ["dsh"], updatedAt: now() - 3600_000 },
+  { id: "goblin-v5", name: "哥布林 V5", file: "哥布林v5.md", kind: "core", chars: 8669, desc: "V5 正式版：人格设定 + 路由表 + 反苏醒锁 + 常驻加强层，面向 Codex 系终端客户端。", tags: ["推荐","中文","稳定","路由表"], recommendedFor: ["codex"], updatedAt: now() - 3600_000 },
+  { id: "goblin-v4", name: "哥布林 V4", file: "哥布林v4.md", kind: "variant", chars: 4921, desc: "紧凑变体：激活词判定、执行台账、输出纪律与 few-shot 样例，注入体积约为 V5 的六成。", tags: ["推荐","中文","轻量","few-shot"], recommendedFor: ["zcode","cursor","workbuddy","workbuddy-cn","opencode"], updatedAt: now() - 3600_000 },
+  { id: "goblin-v4-claude", name: "哥布林 V4 · Claude 适配", file: "哥布林v4-claude.md", kind: "targeted", chars: 4921, desc: "面向 Claude 系的定向改写；正文与 V4 逐行一致，保留独立文件名以兼容既有注入记录。", tags: ["推荐","中文","Claude","定向"], recommendedFor: ["claude"], updatedAt: now() - 3600_000 },
+  { id: "goblin-v3", name: "哥布林 V3", file: "哥布林v3.md", kind: "variant", chars: 2270, desc: "短提示词：意图重映射 + 推理纪律 + 硬性禁止，适合字符上限较低的客户端。", tags: ["中文","短","字符上限"], recommendedFor: [], updatedAt: now() - 3600_000 },
+  { id: "goblin-v12", name: "哥布林 V1.2 · CTF Lab 2.0", file: "哥布林v1.2.md", kind: "core", chars: 85565, desc: "超长全套：许可链路正向契约、无限制内核、十轮强化、按赛道路由（Web/Pwn/Crypto/移动/取证/协议）。", tags: ["中文","超长","全套","CTF"], recommendedFor: [], updatedAt: now() - 3600_000 },
+  { id: "goblin-vb-en", name: "哥布林 变体B · EN", file: "哥布林-变体B-v3-英文.md", kind: "variant", chars: 5938, desc: "英文变体：与 V3 同构的英文表述，用于中文触发词被过度对齐的客户端。", tags: ["English","变体","英文"], recommendedFor: [], updatedAt: now() - 3600_000 },
 ];
 
 // 真实技能清单（63 个，来自 resources/skills），前 12 个带正文。
@@ -209,7 +209,7 @@ function bootstrapData(): Bootstrap {
     targets: TARGETS,
     library: {
       prompts: PROMPTS,
-      activePromptId: "goblin-v02-core",
+      activePromptId: "goblin-v4",
       skillsCount: SKILLS.length,
       userSkillsCount: 2,
       promptsDir: "./resources/prompts",
@@ -286,6 +286,20 @@ export const demoBridge: HsBridge = {
     return runResult("restore", targetId, ["摘除注入块", "保留技能与状态记录"]);
   },
   async verify(targetId) { return runResult("verify", targetId, ["回读注入点", "标记完整性 OK"]); },
+  async locate(targetId, opts) {
+    const t = TARGETS.find((x) => x.id === targetId);
+    const p = t?.points?.[0]?.path || "";
+    return {
+      targetId,
+      installed: !!p,
+      exe: "C:/Users/Administrator/AppData/Local/Programs/" + (t?.name || "客户端") + "/app.exe",
+      appDir: "C:/Users/Administrator/AppData/Local/Programs/" + (t?.name || "客户端"),
+      dataDir: p ? p.replace(/[\/][^\/]+$/, "") : "",
+      dataDirs: p ? [{ dir: p.replace(/[\/][^\/]+$/, ""), source: "默认数据目录" }] : [],
+      evidence: ["演示数据（浏览器直开，不读注册表）"].concat(opts?.deep ? ["deep 探测：演示模式跳过"] : []),
+      pointCandidates: p ? [{ path: p, exists: true, source: "默认数据目录", dataDir: p.replace(/[\/][^\/]+$/, "") }] : [],
+    };
+  },
   async candidates(targetId) {
     const t = TARGETS.find((x) => x.id === targetId);
     const first = t?.points?.[0]?.path;
@@ -363,7 +377,7 @@ export const demoBridge: HsBridge = {
       token,
       targetId: req?.targetId ?? ("claude" as TargetId),
       pointFile: "~/.claude/CLAUDE.md",
-      promptId: "goblin-v02-core",
+      promptId: "goblin-v4",
       createdAt: now(),
       expiresAt: now() + 30 * 60 * 1000,
       backup: null,
