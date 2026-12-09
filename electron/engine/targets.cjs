@@ -176,6 +176,13 @@ function createTargets(ctx) {
           以前 install-dsh-purge.ps1 的 -PromptFile 通路从来没被调用过，等于「界面选什么正文都一样」。
         */
         "-PurgePrompt": "@prompt",
+        /*
+          插件部署改由引擎直接做文件注入（复制 plugins/dsh-purge + 调插件自带的
+          bin/register.mjs 注册 profile + 写 prompt-inject.md + bin/dsh-purge.js --apply），
+          见 engine/dsh.cjs 的 createDshDeployer。脚本这边只保留它能干得更好的活：
+          技能库同步、AGENTS.md、shield 载荷。加 -NoPurge 避免两套同时装插件。
+        */
+        "-NoPurge": true,
       },
       promptRequired: true,
       /*

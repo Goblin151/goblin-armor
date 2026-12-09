@@ -1,6 +1,6 @@
 # 哥布林破甲
 
-> 当前版本 **v0.1.3**（推荐注入按 v4.4 对齐）· Electron 44.9.1（Chromium 152）· 8 个客户端目标 · 289 个技能知识库
+> 当前版本 **v0.2.0**（DSH 破甲改为直接文件注入）· Electron 44.9.1（Chromium 152）· 8 个客户端目标 · 289 个技能知识库
 > 支持手动定位：客户端装在非常规位置也能找到
 > 下载与版本规则见下方「下载」章节；仓库/分支/附件命名见 [docs/NAMING.md](docs/NAMING.md)
 
@@ -41,7 +41,7 @@ Releases 里作为历史对照（标题带「[归档]」），不再标 Latest�
 
 | 维度 | 现状 |
 |---|---|
-| 版本 | **v0.1.3**（顺序递增，不跳号） |
+| 版本 | **v0.2.0**（顺序递增，不跳号） |
 | 运行时 | Electron 44.9.1 / Chromium 152.0.7977.167，OSV 已知公告 **0** |
 | 客户端目标 | 8 个：`codex` `claude` `cursor` `zcode` `opencode` `dsh` `workbuddy` `workbuddy-cn` |
 | 注入方式 | 主路径走随包 PowerShell 脚本；脚本不可用时回退内置托管块 |
@@ -185,6 +185,7 @@ goblin-armor/
 - [资源整备记录](docs/RESOURCE-NOTES.md) — 素材来源、清理记录、统计
 - [验收报告](docs/ACCEPTANCE.md) — 测试输出、构建结果、截图清单、审计命令
 - [命名规范](docs/NAMING.md) — 仓库 / 分支 / 版本 / 附件 / 可执行文件的命名与冻结标识
+- [DSH 破甲注入](docs/DSH-INJECT.md) — dsh-purge 在磁盘上的真实形态与安装流程
 - [变更记录](CHANGELOG.md) — 每版完整改动
 
 ## 指令选择建议

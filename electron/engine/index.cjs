@@ -26,7 +26,7 @@ const { createPromptStore } = require("./prompts.cjs");
 const { createSkillStore } = require("./skills.cjs");
 const { createMcpStore } = require("./mcp.cjs");
 const { createPatchStore } = require("./patch.cjs");
-const { createDshInspector } = require("./dsh.cjs");
+const { createDshInspector, createDshDeployer } = require("./dsh.cjs");
 const { runDoctor, exportReport } = require("./doctor.cjs");
 const { createWatcher } = require("./watch.cjs");
 const probe = require("./probe.cjs");
@@ -62,6 +62,7 @@ function createEngine(options) {
   const targets = createTargets({ home, platform, env });
   const mcpTargets = createMcpTargets({ home, platform, env });
   const dsh = createDshInspector({ home, platform, env });
+  const dshDeploy = createDshDeployer({ home, env, resourcesDir });
 
   const loadState = () => {
     const raw = f.readJson(stateFile, {});
@@ -496,6 +497,29 @@ function createEngine(options) {
         }
         f.writeTextAtomic(stageFile, text, {});
 
+        /*
+          DSH：插件部署走「直接文件注入」——
+            1) 复制包内 dsh-purge 到 ~/.dsh/plugins/dsh-purge（同版本跳过）
+            2) 调插件自带的 bin/register.mjs：node_modules 链接 + bundles/dependencies +
+               cordis.patch.yml 的 insert，全部 profile 一次注册完
+            3) 写 ~/.dsh/prompt-inject.md（插件读它当 system prompt）
+          脚本随后带 -NoPurge 运行，只做技能同步 / AGENTS.md / shield，不再碰插件目录，
+          最后再调 bin/dsh-purge.js --apply 打宿主补丁。
+        */
+        let fileInjectOk = null;
+        if (target.readiness === "dsh") {
+          const copied = dshDeploy.copyPlugin();
+          for (const st of copied.steps) push(st.label, st.ok, st.detail);
+          const registered = copied.ok ? dshDeploy.registerProfiles() : { ok: false, steps: [] };
+          for (const st of registered.steps) push(st.label, st.ok, st.detail);
+          const injected = copied.ok && registered.ok ? dshDeploy.writePromptInject(text) : { ok: false, steps: [] };
+          for (const st of injected.steps) push(st.label, st.ok, st.detail);
+          fileInjectOk = copied.ok && registered.ok && injected.ok;
+          if (!fileInjectOk) {
+            push("直接文件注入失败", false, "插件没装进 profile，破甲不会生效；下面是脚本兜底（仅技能/AGENTS.md）");
+          }
+        }
+
         const args = buildScriptArgs(target, stageFile);
         push("调用注入脚本", true, target.script + " " + args.filter((a) => a.startsWith("-")).join(" "));
         const res = await runner.run(target.script, args, {
@@ -509,6 +533,10 @@ function createEngine(options) {
         */
         let dshReady = null;
         if (target.readiness === "dsh") {
+          if (res.ok && fileInjectOk) {
+            const host = dshDeploy.applyHostPatches();
+            for (const st of host.steps) push(st.label, st.ok, st.detail);
+          }
           const r = dsh.asSteps();
           for (const st of r.steps) push(st.label, st.ok, st.detail);
           dshReady = r.ready;
@@ -570,7 +598,8 @@ function createEngine(options) {
           记忆里，AGENTS.md 只是附带产物 —— 拿 AGENTS.md 回读不到内容就判失败，
           会把装成功的 ZCode 报成失败（0.1.0 的误报来源之一）。
         */
-        const okFinal = res.ok && (dshReady !== null ? dshReady : verify.found || !!target.strictScript);
+        const okFinal =
+          res.ok && (dshReady !== null ? dshReady && fileInjectOk !== false : verify.found || !!target.strictScript);
         if (res.ok && (verify.found || target.strictScript)) {
           const st = loadState();
           st.installs[targetId] = {
@@ -1145,7 +1174,7 @@ function createEngine(options) {
     // DSH 破甲就绪检查（只读）：UI 可单独调它展示「四件套」状态
     dshReadiness: () => dsh.inspect(),
     // 测试钩子：参数编排是纯函数，单测直接调它（不需要真的跑 PowerShell）
-    _internals: { buildScriptArgs, rawTargets: () => targets },
+    _internals: { buildScriptArgs, rawTargets: () => targets, dshDeploy },
     // 手动定位：找不到软件时由用户指定注入点真实路径
     candidatePaths,
     setPointPath,

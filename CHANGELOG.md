@@ -1,5 +1,50 @@
 # 变更记录
 
+## 0.2.0 · DSH 破甲改成「直接文件注入」（2026-12-09）
+
+之前 DSH 的插件是 PowerShell 装的：引擎 → `install-dsh.ps1` → `Start-Process powershell -File
+install-dsh-purge.ps1` → `Invoke-Node bin/register.mjs`。四层调用、两条进程、注册逻辑还写了两份。
+
+照着**一台真在跑破甲的 DSH**（`dsh-purge 1.1.71-rc2.14.2`）把磁盘形态逐个文件核对出来之后，
+插件部署改成引擎直接做文件操作：
+
+| # | 动作 | 谁做 |
+|---|---|---|
+| 1 | `resources/kit/dsh-purge` → `~/.dsh/plugins/dsh-purge`（同版本跳过） | 引擎 |
+| 2 | 调插件自带 `bin/register.mjs --dsh-home`：**所有** profile 的 node_modules 链接 + bundles/dependencies + `cordis.patch.yml` insert | 插件 CLI（引擎用 `process.execPath` + `ELECTRON_RUN_AS_NODE` 跑） |
+| 3 | 载荷 → `~/.dsh/prompt-inject.md`（旧文件备份进 `managed-prompts/`） | 引擎 |
+| 4 | 技能库 / AGENTS.md / shield | `install-dsh.ps1 -NoPurge`（新增 `-NoPurge`，不再碰插件目录） |
+| 5 | 99 条宿主补丁 + asar 让位 | `bin/dsh-purge.js --apply` |
+
+### 为什么换
+1. **原来只注册一个 profile**：`Resolve-ProfileDir` 取 desktop > web > 第一个带 `package.json` 的。
+   多 profile（web + headless）时用另一个启动就还是裸的。插件的 `register.mjs` 本来就遍历全部。
+2. **路径带空格会裂**：`Start-Process -ArgumentList` 按空格拼字符串，payload 落在
+   `%APPDATA%\哥布林破甲\payloads\`，用户名带空格就被拆开。
+3. **调用链深**：任何一层挂了只剩一个退出码，用户看不出卡在哪。现在每一步都进步骤列表。
+4. **重复造轮子**：注册逻辑插件自己有（带 legacy 清理、`[]` 空 flow / flow-seq / unknown 三种
+   YAML 形态保护），脚本里又实现了一遍 —— 两份迟早不一致。
+
+### 版本基线
+`resources/kit/dsh-purge` 与服务器在跑的插件**逐字节一致**（`diff -rq` 无差异，同 76 个 js，
+3.1 MB，版本 1.1.71-rc2.14.2）。上游 `devin667/dsh-purge-022` 现在 404（私有/已删），
+服务器上这份就是唯一基线。
+
+### 新增
+- `docs/DSH-INJECT.md`：装好的 DSH 破甲在磁盘上的完整形态（每个文件都在），以及五步安装流程、
+  与原 PowerShell 方案的对比、验证方法、版本基线
+- `tests/dsh-file-inject.test.mjs` 7 个用例：复制插件 / 同版本跳过 / 多 profile 注册 /
+  正文备份 / `--apply` 写 applied.json / 全流程后就绪检查转绿 / 目标声明与 `-NoPurge`
+- 引擎 `_internals.dshDeploy`：文件注入器可以直接单测
+
+### 测试
+`node --test tests/*.test.mjs`：76 用例，68 通过、8 跳过（PowerShell 用例在 Windows 才跑）、0 失败。
+
+### 已知
+- 卸载路径仍走原脚本（`-Uninstall` / `-RestoreMemory`），这次没改成文件操作 —— 卸载要回滚 99 条
+  宿主补丁，`bin/dsh-purge.js --revert` 是插件自己的活，等下次单独做。
+- `pnpm.onlyBuiltDependencies` 只有 web profile 上有（服务器现状），文件注入不写这一条 ——
+  它只影响 pnpm 重装时的构建脚本，不影响 cordis 加载。
 ## 0.1.3 · 推荐注入按桌面版 v4.4 对齐（2026-12-09）
 
 「推荐」以前是散的：DSH 有 6 份载荷都标着推荐，codex 一份都没有，zcode 同时推荐 V5 和 V4。

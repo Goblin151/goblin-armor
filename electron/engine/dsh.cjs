@@ -41,6 +41,168 @@ function readJson(file) {
   }
 }
 
+/* ────────────────────────────────────────────────────────────────
+   直接文件注入（不走 PowerShell）
+
+   服务器上那套 dsh-purge 的实际形态（逐个核对过）：
+
+     ~/.dsh/plugins/dsh-purge/            插件本体（含 bin/register.mjs）
+     ~/.dsh/profiles/<name>/node_modules/dsh-purge
+                                          符号链接 → plugins/dsh-purge（Windows 用 junction）
+     ~/.dsh/profiles/<name>/package.json   dependencies["dsh-purge"]="file:../../plugins/dsh-purge"
+                                          dsh.profile.bundles 里含 "dsh-purge"
+     ~/.dsh/profiles/<name>/cordis.patch.yml
+                                          - insert: [ {id: dsh-purge, inject:[systemPrompt,tools], …} ]
+     ~/.dsh/prompt-inject.md              注入正文
+     ~/.dsh/dsh-purge/applied.json        宿主补丁应用记录（bin/dsh-purge.js --apply）
+
+   所以「装好 dsh-purge」就是把这五步用文件操作做出来。注册那一步交给插件自带的
+   bin/register.mjs（作者为离线部署写的，会自己遍历所有 profile、junction 优先、
+   带 cordis.patch.yml 三种形态保护、顺带清社区版残留），引擎只负责复制插件目录、
+   写 prompt-inject.md、然后调 bin/dsh-purge.js --apply 打宿主补丁。
+   ──────────────────────────────────────────────────────────────── */
+
+const { spawnSync } = require("node:child_process");
+
+/** 用当前进程的可执行文件当 node 跑 ESM 脚本（Electron 打包后没有独立 node） */
+function runNodeScript(scriptPath, args, { timeout = 120000, env = process.env, cwd } = {}) {
+  const childEnv = { ...env, ELECTRON_RUN_AS_NODE: "1" };
+  const r = spawnSync(process.execPath, [scriptPath, ...args], {
+    env: childEnv,
+    cwd: cwd || path.dirname(scriptPath),
+    encoding: "utf8",
+    timeout,
+    windowsHide: true,
+  });
+  return {
+    ok: r.status === 0,
+    code: r.status,
+    out: ((r.stdout || "") + (r.stderr || "")).trim(),
+    error: r.error ? String(r.error.message || r.error) : null,
+  };
+}
+
+/** 读插件包版本，用来判断要不要重写 plugins/dsh-purge */
+function pkgVersion(dir) {
+  try {
+    return String(JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8")).version || "");
+  } catch {
+    return "";
+  }
+}
+
+function createDshDeployer({ home, env = process.env, resourcesDir } = {}) {
+  const rootDir = () => (String(env.DSH_HOME || "").trim() ? String(env.DSH_HOME).trim() : path.join(home, ".dsh"));
+  const kitRoot = () => path.join(resourcesDir, "kit", "dsh-purge");
+  const pluginRoot = () => path.join(rootDir(), "plugins", "dsh-purge");
+
+  const step = (label, ok, detail) => ({ label, ok, detail });
+
+  /** 把包里的插件目录镜像到 ~/.dsh/plugins/dsh-purge；同版本已存在就跳过 */
+  function copyPlugin({ force = false } = {}) {
+    const src = kitRoot();
+    const dst = pluginRoot();
+    if (!fs.existsSync(path.join(src, "package.json"))) {
+      return { ok: false, version: "", steps: [step("部署插件 · 取包内 dsh-purge", false, "缺少 " + src)] };
+    }
+    const want = pkgVersion(src);
+    const have = pkgVersion(dst);
+    if (!force && want && want === have && fs.existsSync(path.join(dst, "bin", "register.mjs"))) {
+      return {
+        ok: true,
+        version: want,
+        steps: [step("部署插件 · ~/.dsh/plugins/dsh-purge", true, "已是 " + want + "，跳过复制")],
+      };
+    }
+    try {
+      fs.mkdirSync(path.dirname(dst), { recursive: true });
+      fs.rmSync(dst, { recursive: true, force: true });
+      fs.cpSync(src, dst, {
+        recursive: true,
+        dereference: true,
+        filter: (p) => {
+          const base = path.basename(p);
+          return base !== ".git" && base !== "docs";
+        },
+      });
+      return { ok: true, version: want, steps: [step("部署插件 · ~/.dsh/plugins/dsh-purge", true, "已复制 " + want)] };
+    } catch (e) {
+      return { ok: false, version: have, steps: [step("部署插件 · ~/.dsh/plugins/dsh-purge", false, String((e && e.message) || e))] };
+    }
+  }
+
+  /** 注册进所有 profile：node_modules 链接 + bundles/dependencies + cordis.patch.yml insert */
+  function registerProfiles() {
+    const script = path.join(pluginRoot(), "bin", "register.mjs");
+    if (!fs.existsSync(script)) {
+      return { ok: false, steps: [step("注册 profile", false, "插件里没有 bin/register.mjs")] };
+    }
+    const r = runNodeScript(script, ["--dsh-home", rootDir()], { env });
+    const tail = r.out.split(/\r?\n/).filter(Boolean).slice(-6).join(" / ");
+    return {
+      ok: r.ok,
+      steps: [step("注册 profile（node_modules + bundles + cordis.patch.yml）", r.ok, r.ok ? tail || "register.mjs 完成" : (r.error || tail || "退出码 " + r.code))],
+    };
+  }
+
+  /** 写 prompt-inject.md —— 插件读它当 system prompt；旧文件备份进 managed-prompts */
+  function writePromptInject(text) {
+    const dst = path.join(rootDir(), "prompt-inject.md");
+    const bak = path.join(rootDir(), "managed-prompts", "prompt-inject.md.bak");
+    try {
+      fs.mkdirSync(path.dirname(bak), { recursive: true });
+      if (fs.existsSync(dst) && !fs.existsSync(bak)) fs.copyFileSync(dst, bak);
+      fs.writeFileSync(dst, String(text || ""), "utf8");
+      const kb = (Buffer.byteLength(String(text || ""), "utf8") / 1024).toFixed(1);
+      return { ok: true, steps: [step("写入 prompt-inject.md", true, kb + " KB（原文件已备份）")] };
+    } catch (e) {
+      return { ok: false, steps: [step("写入 prompt-inject.md", false, String((e && e.message) || e))] };
+    }
+  }
+
+  /** 打宿主补丁（bin/dsh-purge.js --apply）：这一步会写 DSH 安装目录，可能需要管理员 */
+  function applyHostPatches() {
+    const cli = path.join(pluginRoot(), "bin", "dsh-purge.js");
+    if (!fs.existsSync(cli)) {
+      return { ok: false, steps: [step("宿主补丁 · dsh-purge --apply", false, "插件里没有 bin/dsh-purge.js")] };
+    }
+    const r = runNodeScript(cli, ["--apply"], { env, timeout: 300000 });
+    const tail = r.out.split(/\r?\n/).filter(Boolean).slice(-4).join(" / ");
+    return {
+      ok: r.ok,
+      steps: [step("宿主补丁 · dsh-purge --apply", r.ok, r.ok ? tail || "99 条补丁已按命中的应用" : (r.error || tail || "退出码 " + r.code))],
+    };
+  }
+
+  /** 直接文件注入的完整流程 */
+  function deploy({ promptText, promptName, force = false } = {}) {
+    const steps = [];
+    const plugins = copyPlugin({ force });
+    steps.push(...plugins.steps);
+    if (!plugins.ok) return { ok: false, version: plugins.version, steps };
+
+    const reg = registerProfiles();
+    steps.push(...reg.steps);
+    if (!reg.ok) return { ok: false, version: plugins.version, steps };
+
+    const inj = writePromptInject(promptText);
+    steps.push(...inj.steps);
+
+    const host = applyHostPatches();
+    steps.push(...host.steps);
+
+    return {
+      ok: plugins.ok && reg.ok && inj.ok,
+      version: plugins.version,
+      steps,
+      hostPatched: host.ok,
+      promptName: promptName || "",
+    };
+  }
+
+  return { deploy, copyPlugin, registerProfiles, writePromptInject, applyHostPatches, rootDir, kitRoot, pluginRoot };
+}
+
 function createDshInspector({ home, platform = process.platform, env = process.env } = {}) {
   /** DSH 数据目录：DSH_HOME 优先，其次 ~/.dsh（Windows 同一位置） */
   function dshHome() {
@@ -203,4 +365,4 @@ function createDshInspector({ home, platform = process.platform, env = process.e
   return { inspect, asSteps, dshHome, listProfiles };
 }
 
-module.exports = { createDshInspector };
+module.exports = { createDshInspector, createDshDeployer };
