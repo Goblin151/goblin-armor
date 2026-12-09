@@ -22,7 +22,9 @@ const [platform = process.platform === "win32" ? "win32" : process.platform, arc
 const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
 // 每个版本单独一个输出目录，避免新版把旧包覆盖掉、事后分不清手上这个是什么版本
 const outDir = path.join(root, "release", (process.env.PLAIN_PACK === "1" ? "plain-v" : "v") + pkg.version);
-const appName = "哥布林破甲";
+// 命名规范见 docs/NAMING.md：对外一律 ASCII slug，中文只出现在展示名（窗口标题 / 资源段）
+const slug = "goblin-armor";// 产物目录 / 压缩包 / exe 名
+const appName = "哥布林破甲";// 展示名：窗口标题、托盘、Windows 资源段 ProductName
 
 process.env.ELECTRON_MIRROR = process.env.ELECTRON_MIRROR || "https://npmmirror.com/mirrors/electron/";
 process.env.npm_config_electron_mirror = process.env.ELECTRON_MIRROR;
@@ -47,10 +49,10 @@ const paths = await packager({
   overwrite: true,
   asar: PLAIN ? false : true,
   prune: true,
-  name: appName,
+  name: slug,
   appVersion: pkg.version,
   buildVersion: pkg.version,
-  executableName: platform === "win32" ? appName : "goblin-v02",
+  executableName: slug,
   ...(PLAIN ? {} : { icon: path.join(root, "build", platform === "win32" ? "icon.ico" : "icon.png") }),
   // 逐个放，避免出现 resources/resources 这种多套一层的目录结构
   extraResource: [
@@ -98,7 +100,15 @@ const paths = await packager({
   quiet: false,
 });
 
-for (const dir of paths) {
+for (const rawDir of paths) {
+  // @electron/packager 输出 <slug>-<platform>-<arch>，这里补上版本号：
+  // goblin-armor-v0.1.0-win32-x64/ 与同名 .zip，解压后一眼能看出是哪个版本
+  const dirSuffix = "-" + platform + "-" + arch;
+  const dir = path.join(path.dirname(rawDir), slug + "-v" + pkg.version + dirSuffix);
+  if (dir !== rawDir) {
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.renameSync(rawDir, dir);
+  }
   console.log("已生成：" + dir);
   const zip = dir + ".zip";
   try {
@@ -129,7 +139,7 @@ for (const dir of paths) {
 
   所以产物不要留在 release/ 深层目录里直接跑，解压到 C:\ 或桌面。
 */
-const sample = path.join(outDir, appName + "-" + platform + "-" + arch, (platform === "win32" ? appName : "goblin-v02") + ".exe");
+const sample = path.join(outDir, slug + "-v" + pkg.version + "-" + platform + "-" + arch, slug + (platform === "win32" ? ".exe" : ""));
 if (sample.length > 90) {
   console.log("");
   console.log("⚠ 产物路径偏长（" + sample.length + " 字符）：");

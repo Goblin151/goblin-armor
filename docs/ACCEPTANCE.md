@@ -102,7 +102,7 @@ $ ELECTRON_ZIP_DIR=~/.cache/electron-zips node scripts/pack.mjs win32 x64
 
 | 项 | 值 |
 |---|---|
-| 产物 | `release/哥布林破甲-win32-x64/`（`哥布林破甲.exe` 便携目录）+ 同名 zip |
+| 产物 | `release/v<版本>/goblin-armor-v<版本>-win32-x64/`（`goblin-armor.exe` 便携目录）+ 同名 zip |
 | app.asar | 8.7 MB（`dist/` + `electron/` + package.json，无 node_modules） |
 | resources | prompts 7 份 / skills 63 个 / prompt-manifest.json / icon.png |
 | 运行时 | Electron 33.4.11 win32-x64，无需安装 Node 或 .NET |

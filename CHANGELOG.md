@@ -1,5 +1,34 @@
 # 变更记录
 
+## 0.1.0 · 命名规范化 + 文档与发布清单对齐（2026-12-09）
+
+0.1.0 的便携包 2026-12-08 已发，但源码分支的 README、包名、产物命名还停在旧线
+（README 写 v0.0.2、包名 `goblin-armor-v02`、附件缺 `v` 前缀、产物目录中文且不带版本、
+仓库描述还写着「桌面主线 desktop」）。本版**只做命名与文档**，注入引擎、目标注册表、技能库一行未动。
+
+### 命名
+- 包名 `goblin-armor-v02` → `goblin-armor`；`version` `0.0.2` → `0.1.0`，与已发布 tag 对齐
+- 可执行文件：win32 `哥布林破甲.exe` → `goblin-armor.exe`；linux `goblin-v02` → `goblin-armor`
+  （窗口标题、托盘、Windows 资源段 `ProductName`/`FileDescription` 仍是「哥布林破甲」）
+- 产物目录 `哥布林破甲-win32-x64/` → `goblin-armor-v<版本>-<平台>-<架构>/`；
+  附件 `<slug>-v<版本>-<平台>-<架构>.zip`，全 ASCII
+- Release 标题 `哥布林破甲 v0.1.0` → `v0.1.0 · <一句话摘要>`；附件 `goblin-armor-0.1.0-win32-x64.zip`
+  → `goblin-armor-v0.1.0-win32-x64.zip`（内容与 SHA256 不变）
+- 新增 [docs/NAMING.md](docs/NAMING.md)：名称层级表、平台/架构写法、**冻结标识清单**、
+  迁移记录、发布前自检命令
+- 仓库默认分支 `desktop` → `main`；`desktop` 转为归档参考分支（原 `desktop-v4.4`）
+
+### 文档
+- README：版本头、下载表、项目状态、目录树、分支表全部对齐 v0.1.0；补「命名规范」入口与
+  「解压后目录 / exe 名」说明
+- VERSIONING.md、PROVENANCE.md、ACCEPTANCE.md 里的分支名与产物路径同步
+
+### 未做
+- 注入引擎、8 个目标注册表、289 个技能、dsh-purge 补丁表未改
+- v0.1.x 及更早包内的 exe 仍是 `哥布林破甲.exe`，从下一版构建起统一为 `goblin-armor.exe`
+- 冻结标识（`GOBLIN-V02:` 标记、`goblin-v02-core`、`~/.cursor/rules/goblin-v02.mdc`、
+  userData `goblin-v02`）按 `NAMING.md` §3 保持原样，改名属破坏性变更
+
 ## 0.0.2 · 修「找不到已安装的客户端」+ 手动定位（2026-12-08）
 
 Windows 11 虚拟机里装了 DSH 和 WorkBuddy，工具仍显示未找到。原因是检测**只看一个写死的默认路径**：

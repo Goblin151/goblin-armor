@@ -13,12 +13,12 @@
 
 ## 三个来源
 
-### A. `desktop-v4.4` 分支 —— 老架构成品
+### A. `desktop` 分支（原 `desktop-v4.4`） —— 老架构成品
 
 | 项 | 值 |
 |---|---|
 | 本地 | `C:\Users\Goblin\Desktop\哥布林破甲`（908 MB） |
-| GitHub | `desktop-v4.4` 分支（6053 文件：`desktop-portable/` 4193 + `skills-collection/` 1858） |
+| GitHub | `desktop` 分支（原 `desktop-v4.4`）（6053 文件：`desktop-portable/` 4193 + `skills-collection/` 1858） |
 | 形态 | **打包成品**：`哥布林破甲工具.exe`(188MB) + `resources/app.asar`(41MB) + 一堆 dll/pak |
 | 破甲本体 | `resources/dsh-purge-kit/` = dsh-purge **1.1.71-rc2.14.2** |
 | 注入方式 | PowerShell 脚本直接改 `app.asar`、写 `~/.dsh/plugins/dsh-purge`、打 99 条宿主补丁 |
@@ -53,7 +53,7 @@
 ## 版本演进
 
 ```
-v4.4   纯 Electron + PowerShell 脚本注入      →  desktop-v4.4 分支 / C盘桌面
+v4.4   纯 Electron + PowerShell 脚本注入      →  desktop 分支 / C盘桌面
   ↓ 重写
 v0.3   Electron + Vite + React 初步改造       →  ubuntushare 的 5/6 号包
   ↓ 迭代

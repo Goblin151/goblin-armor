@@ -1,11 +1,11 @@
 # 在 Windows 上给便携版 exe 写入图标（Linux 交叉打包时资源段图标不会写入）。
 #
 # 用法（PowerShell，在项目根目录）：
-#   .\scripts\set-icon.ps1 -Exe ".\release\哥布林破甲-win32-x64\哥布林破甲.exe"
+#   .\scripts\set-icon.ps1 -Exe ".\release\v0.1.0\goblin-armor-v0.1.0-win32-x64\goblin-armor.exe"
 #
 # 依赖：Node（脚本用 npx 拉 rcedit，不需要额外安装）
 param(
-    [string]$Exe = ".\release\哥布林破甲-win32-x64\哥布林破甲.exe",
+    [string]$Exe = ".\release\v0.1.0\goblin-armor-v0.1.0-win32-x64\goblin-armor.exe",
     [string]$Ico = ".\build\icon.ico"
 )
 $ErrorActionPreference = "Stop"
