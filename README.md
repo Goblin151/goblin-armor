@@ -11,7 +11,7 @@
 
 | 你想做的事 | 怎么做 |
 |---|---|
-| **用图形界面**（推荐） | 去 [Releases](../../releases/latest) 下 `goblin-armor-v0.1.0-win32-x64.zip`，解压即用（目录 `goblin-armor-v0.1.0-win32-x64/`，双击 `goblin-armor.exe`） |
+| **用图形界面**（推荐） | 去 [Releases](../../releases/latest) 下 `goblin-armor-v0.1.0-win32-x64.zip`，解压即用（v0.1.0 包内目录仍是 `哥布林破甲-win32-x64/`，双击 `哥布林破甲.exe`；ASCII 产物名从下一版构建起生效） |
 | **用本分支的脚本** | 拿一份 v4.4 便携壳（含 `哥布林破甲工具.exe` + dll），把本分支的 `desktop-portable/resources/` 覆盖进去 |
 | **只装技能** | 见 `skills-collection/使用说明.txt`，解压后把子目录复制进对应客户端的 `skills/` |
 
