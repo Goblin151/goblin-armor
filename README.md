@@ -21,7 +21,8 @@
 | [v0.1.0](https://github.com/Goblin151/goblin-armor/releases/tag/v0.1.0) | Windows x64 | `goblin-armor-v0.1.0-win32-x64.zip`，解压即用（Electron 44.9.1） |
 | [v0.0.2](https://github.com/Goblin151/goblin-armor/releases/tag/v0.0.2) | Windows x64 / Linux x64 | 上一版，保留可用（修客户端检测 + 手动定位） |
 
-解压后目录是 `goblin-armor-v0.1.0-win32-x64/`，双击 `goblin-armor.exe`（窗口标题仍是「哥布林破甲」）。
+解压后目录是 `哥布林破甲-win32-x64/`，双击 `哥布林破甲.exe`（窗口标题「哥布林破甲」）。
+命名已规范到打包侧：**下一版构建起**产物目录为 `goblin-armor-v<版本>-<平台>-<架构>/`、可执行文件为 `goblin-armor.exe`，见 [docs/NAMING.md](docs/NAMING.md) §5 迁移记录；v0.1.x 及以前的包内仍是旧名。
 
 ### 版本说明
 
