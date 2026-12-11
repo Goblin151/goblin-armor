@@ -316,6 +316,42 @@ export default function TargetDetail({ id }: TargetDetailProps) {
               <p className="hint-text">当前注入点已被定位（自动探测或手动选择），安装、校验、探针都走这个路径。</p>
             ) : null}
           </Card>
+          {/*
+            DSH 的「装没装」看插件四件套，不看 AGENTS.md 块：
+            插件模式本来就不写 AGENTS.md，破了甲也显示「未写入」会让人以为失败。
+          */}
+          {target.dsh ? (
+            <Card
+              title="dsh-purge 插件"
+              desc="选中「dsh-purge 破甲插件」安装的就是它：插件本体 + 99 条宿主补丁 + system prompt 通道 + 面板。下表是当前磁盘状态。"
+              actions={
+                <Badge tone={target.dsh.ready ? "ok" : "warn"}>
+                  {target.dsh.ready ? "已安装 " + (target.dsh.version || "") : "未就绪"}
+                </Badge>
+              }
+            >
+              <div className="detail-table">
+                <div className="path-line">
+                  <StatusDot state={target.dsh.ready ? "ok" : "warn"} />
+                  <span className="path-text">
+                    {target.dsh.ready
+                      ? "插件本体 · prompt-inject.md · profile 注册 · 宿主补丁 全部就位"
+                      : "缺：" + (target.dsh.missing || []).join("、")}
+                  </span>
+                  <Badge tone={target.dsh.ready ? "ok" : "warn"}>{target.dsh.ready ? "四件套齐全" : "四件套不齐"}</Badge>
+                </div>
+                <div className="path-line">
+                  <StatusDot state={target.dsh.panel?.ok ? "ok" : "warn"} />
+                  <span className="path-text">{target.dsh.panel?.detail || "面板状态未知"}</span>
+                  <Badge tone={target.dsh.panel?.ok ? "ok" : "warn"}>{target.dsh.panel?.ok ? "面板可加载" : "面板未加载"}</Badge>
+                </div>
+                {target.dsh.partial?.length ? (
+                  <p className="hint-text">这些 profile 还没注册：{target.dsh.partial.join("、")}（用它们启动时插件不加载）</p>
+                ) : null}
+              </div>
+            </Card>
+          ) : null}
+
           <Card
             title="版本选择"
             desc="标记为「推荐」的版本与当前客户端的行为最贴合；安装会用所选内容整体替换注入块。"

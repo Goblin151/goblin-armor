@@ -34,7 +34,7 @@ const { createWatcher } = require("./watch.cjs");
 const probe = require("./probe.cjs");
 const { createRunner } = require("./runner.cjs");
 
-const VERSION = "0.21.1";
+const VERSION = "0.21.2";
 const CODENAME = "Goblin Armor · Unified Kernel";
 
 const DEFAULT_PREFS = {
@@ -393,6 +393,29 @@ function createEngine(options) {
     else if (injected > 0) state = "partial";
 
     /*
+      DSH 的状态不能用「AGENTS.md 里有没有块」来判：
+      dsh-purge 插件模式根本不写 AGENTS.md（那是规范模式的事），破甲本体在
+      plugins/dsh-purge + prompt-inject.md + profile 注册 + 99 条宿主补丁里。
+      所以这里按插件四件套给状态，才会出现「装好了显示已注入」而不是「未写入」。
+    */
+    let dshState = null;
+    if (target.readiness === "dsh") {
+      try {
+        const ins = dsh.inspect();
+        dshState = {
+          ready: ins.ready,
+          version: ins.version,
+          missing: ins.missing,
+          panel: ins.panel,
+          partial: ins.partial,
+        };
+        state = ins.ready ? "installed" : ins.missing.length >= 3 ? "missing" : "partial";
+      } catch {
+        dshState = null;
+      }
+    }
+
+    /*
       技能计数：新清单 .goblin-manifest.json 优先；没有就回落到脚本自己写的老清单
       .goblin-skills.json / .zerox-skills.json（install-workbuddy.ps1 至今写的是老名字，
       不回读就会显示「已同步 0」——看起来像这个客户端没有技能机制）。
@@ -426,7 +449,10 @@ function createEngine(options) {
       points,
       skillsSynced,
       skillsEnabled: enabledSkills,
-      installedPrompt: installedPrompt || (inst && inst.promptName) || undefined,
+      installedPrompt:
+        dshState && dshState.ready
+          ? "dsh-purge " + (dshState.version || "") + "（插件模式）"
+          : installedPrompt || (inst && inst.promptName) || undefined,
       running: false,
       // 脚本注入相关（v0.3）
       script: target.script || null,
@@ -435,6 +461,8 @@ function createEngine(options) {
       charLimit: target.charLimit || null,
       // 这个客户端适配的载荷（UI 只列这些，免得 7 份全铺开）
       promptIds: Array.isArray(target.promptIds) ? target.promptIds : null,
+      // dsh-purge 插件状态（四件套 + 面板），非 dsh 目标为 null
+      dsh: dshState,
       manual: !!target.manual,
       // 该目标的注入点是否被用户手动定位过
       overridden: !!target.overridden,

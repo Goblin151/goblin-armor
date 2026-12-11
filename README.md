@@ -1,6 +1,6 @@
 # 哥布林破甲
 
-> 当前版本 **v0.21.1**（DSH 一键 dsh-purge · WorkBuddy 云记忆通道 · 客户端自动定位）· Electron 44.9.1（Chromium 152）· 8 个客户端目标 · 289 个技能知识库
+> 当前版本 **v0.21.2**（DSH 一键 dsh-purge · WorkBuddy 云记忆通道 · 客户端自动定位）· Electron 44.9.1（Chromium 152）· 8 个客户端目标 · 289 个技能知识库
 > 支持手动定位：客户端装在非常规位置也能找到
 > 下载与版本规则见下方「下载」章节；仓库/分支/附件命名见 [docs/NAMING.md](docs/NAMING.md)
 
@@ -41,7 +41,7 @@ Releases 里作为历史对照（标题带「[归档]」），不再标 Latest�
 
 | 维度 | 现状 |
 |---|---|
-| 版本 | **v0.21.1**（顺序递增，不跳号） |
+| 版本 | **v0.21.2**（顺序递增，不跳号） |
 | 运行时 | Electron 44.9.1 / Chromium 152.0.7977.167，OSV 已知公告 **0** |
 | 客户端目标 | 8 个：`codex` `claude` `cursor` `zcode` `opencode` `dsh` `workbuddy` `workbuddy-cn` |
 | 注入方式 | 主路径走随包 PowerShell 脚本；脚本不可用时回退内置托管块 |

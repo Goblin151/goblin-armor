@@ -1,5 +1,52 @@
 # 变更记录
 
+## 0.21.2 · 2026-12-11
+
+**「dsh-purge 插件模式」是个安装动作，不是一份 601 字的提示词。**
+
+### 之前错在哪
+
+DSH 目标页的版本选择里，dsh-purge 那条显示 `自定义 · 601 字 · dsh-purge-plugin.md`，选中后
+「当前已写入：未写入 · 待写入 …（601 字）」—— 看起来像"只注入 601 个字"，看上去就是没装上。
+
+真实情况：
+
+- `dsh-purge-plugin.md` 是**模式开关**（告诉 `install-dsh.ps1` 走插件分支），正文由包内
+  `dsh-lazy-pack-v5/prompts/operator-config-v5.md` 提供
+- 破甲本体是随包的 `resources/dsh-purge-kit`（3.1 MB：client.js 487 KB、lib 76 个 js、
+  99 条宿主补丁、presets、skills），装完在 `~/.dsh/plugins/dsh-purge`
+- 状态却按「AGENTS.md 里有没有注入块」判 —— 插件模式根本不写 AGENTS.md，于是永远显示「未写入」
+
+### 改成
+
+1. **manifest**：`dsh-purge-plugin` 改名「dsh-purge 破甲插件（安装插件本体）」，desc 写清楚
+   它执行的是安装（复制插件 → 注册全部 profile → 写 prompt-inject.md → 99 条补丁 → asar 让位），
+   `kind` 保持 `plugin`
+2. **版本选择条目**（`PromptPicker`）：`kind === "plugin"` 时不显示字数/文件名，改显示
+   「安装插件 · dsh-purge 1.1.71-rc2.14.2 · 99 条宿主补丁 · 重启后出现插件面板」
+3. **目标状态**（`viewTarget`）：DSH 的 `state` 由插件四件套决定（就绪 → `installed`），
+   `installedPrompt` 显示 `dsh-purge <版本>（插件模式）`，不再显示「未写入」
+4. **目标页新增「dsh-purge 插件」卡片**：直接列出四件套是否齐全、缺哪项、
+   各 profile 的面板能否加载（`client.js` 487 KB）、哪些 profile 还没注册
+
+### 现在选中它安装会发生什么
+
+```
+复制 resources/dsh-purge-kit → ~/.dsh/plugins/dsh-purge
+register.mjs --dsh-home  → 全部 profile（desktop / web）补 node_modules + deps + bundles + insert
+写 ~/.dsh/prompt-inject.md（正文 = 包内 operator-config-v5.md）
+bin/dsh-purge.js --apply → 99 条宿主补丁 + app.asar 让位
+→ 重启 DSH：system prompt 带上注入段，插件面板出现（清洗 / 演练台 / 补丁统计）
+```
+
+### 验证
+
+- 本机 `~/.dsh`：`state=installed`、`installedPrompt=dsh-purge 1.1.71-rc2.14.2（插件模式）`、
+  `panel=desktop/web 均可加载`
+- `tsc --noEmit` 无错误（除项目本就没装的 `@types/node`）；`vite build` 通过
+- `node --test tests/*.test.mjs`：87 用例 / 86 通过 / 1 跳过 / 0 失败
+
+
 ## 0.21.1 · 2026-12-11
 
 **DSH 破甲 = 一键 dsh-purge，装完重启就能看到插件面板。**

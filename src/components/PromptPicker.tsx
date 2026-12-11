@@ -37,7 +37,14 @@ export default function PromptPicker({ prompts, value, onChange, targetId, disab
             <span className="picker-main">
               <span className="picker-name">{prompt.name}</span>
               <span className="picker-sub">
-                {PROMPT_KIND_LABEL[prompt.kind]} · {formatChars(prompt.chars)} · {prompt.file}
+                {/*
+                  dsh-purge 那条是**安装动作**，不是一份 601 字的提示词：
+                  选中它等于把随包插件装进 DSH（插件本体 + 99 条宿主补丁 + 面板）。
+                  显示字数会让人以为「就注入 601 个字」，所以这里换成人话。
+                */}
+                {prompt.kind === "plugin"
+                  ? "安装插件 · dsh-purge 1.1.71-rc2.14.2 · 99 条宿主补丁 · 重启后出现插件面板"
+                  : `${PROMPT_KIND_LABEL[prompt.kind]} · ${formatChars(prompt.chars)} · ${prompt.file}`}
               </span>
             </span>
             {recommended ? <span className="badge badge-info">推荐</span> : null}

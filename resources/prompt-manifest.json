@@ -4,22 +4,23 @@
   "prompts": [
     {
       "id": "dsh-purge-plugin",
-      "name": "dsh-purge 插件模式（破甲本体）",
+      "name": "dsh-purge 破甲插件（安装插件本体）",
       "file": "dsh-purge-plugin.md",
       "kind": "plugin",
       "chars": 601,
-      "desc": "不是提示词，是模式开关。只有选中它，install-dsh.ps1 才会进入插件模式：把 dsh-purge 装进 profile、注入 system prompt（~/.dsh/prompt-inject.md）、打 99 条宿主补丁、让 app.asar 让位，且不覆盖 AGENTS.md。选其它任何「哥布林vN」都是规范模式，只写 AGENTS.md，不装插件，所以不会破甲。",
+      "desc": "选中它就是执行安装，不是写一份 601 字的提示词：把随包的 dsh-purge 1.1.71-rc2.14.2 装到本机 —— 复制插件到 ~/.dsh/plugins/dsh-purge、注册全部 profile（node_modules + dependencies + bundles + cordis insert）、写入 ~/.dsh/prompt-inject.md（正文取包内 operator-config-v5.md）、打 99 条宿主补丁并让 app.asar 让位。装完重启 DSH，破甲生效且插件面板出现。",
       "tags": [
         "推荐",
         "破甲",
         "插件",
         "dsh",
-        "必选"
+        "必选",
+        "安装插件"
       ],
       "recommendedFor": [
         "dsh"
       ],
-      "updatedAt": 1796821910709
+      "updatedAt": 1797001668310
     },
     {
       "id": "goblin-v5",

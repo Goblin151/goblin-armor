@@ -76,7 +76,19 @@ export interface TargetView {
   overriddenPoints?: string[];
   /** 客户端定位摘要（自动探测出来的安装位置与数据目录） */
   located?: LocatedInfo | null;
+  /** DSH 的 dsh-purge 插件状态（非 DSH 目标为 null/缺省） */
+  dsh?: DshPluginState | null;
 }
+
+/** dsh-purge 插件状态（四件套 + 面板），只有 DSH 目标有 */
+export interface DshPluginState {
+  ready: boolean;
+  version: string | null;
+  missing: string[];
+  partial: string[];
+  panel: { ok: boolean; detail: string } | null;
+}
+
 
 /** 客户端定位结果：装在不在、在哪、数据目录在哪、凭什么这么判断 */
 export interface LocatedInfo {
