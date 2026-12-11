@@ -19,7 +19,9 @@
     "pack:win": "node scripts/pack.mjs win32 x64",
     "pack:linux": "node scripts/pack.mjs linux x64",
     "pack:mac": "node scripts/pack.mjs darwin arm64",
-    "assets:ico": "node scripts/make-ico.mjs"
+    "assets:ico": "node scripts/make-ico.mjs",
+    "deploy:local": "node scripts/deploy-local.mjs",
+    "deploy:local:apply": "node scripts/deploy-local.mjs --apply --restart"
   },
   "devDependencies": {
     "@electron/packager": "^18.3.6",

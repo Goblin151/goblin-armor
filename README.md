@@ -12,6 +12,23 @@
 | **深度补丁** | **技能库** |
 | ![patches](docs/screenshots/patches.png) | ![skills](docs/screenshots/skills.png) |
 
+## 改完怎么上机（免打包）
+
+改源码后**不用**再出 188 MB 的 zip、也不用解压覆盖：
+
+```bash
+npm run build                      # 只重建前端（改了 src/ 才需要）
+node scripts/deploy-local.mjs      # dry-run：只会打出 app.asar 并打印计划
+node scripts/deploy-local.mjs --apply --restart   # 覆盖 resources/app.asar 并重启工具
+```
+
+- 目标目录自动探测：先找正在运行的 `goblin-armor.exe` 所在目录，其次 `~/Downloads/download/goblin-armor-v*` 里版本最高的
+- 只替换 `resources/app.asar`（引擎 + 前端），exe / locales / 其它资源一律不动
+- 覆盖前自动备份成 `app.asar.bak-<时间戳>`，回滚就是把它改回 `app.asar`
+- 指定目录：`node scripts/deploy-local.mjs --target "D:\某处\goblin-armor-v0.21.2-win32-x64" --apply`
+
+只有给别人分发、或要发 Release 时才需要 `npm run pack:win`。
+
 ## 下载
 
 **只从 Releases 取安装包**，且只用带附件的最新版：
