@@ -47,8 +47,24 @@ function fakeDsh({ plugin = true, inject = true, profiles = ["web"], register = 
   for (const name of profiles) {
     const dir = path.join(dshHome, "profiles", name);
     fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name: "dsh-profile-" + name, dsh: { profile: { bundles: [] } } }), "utf8");
     const patched = register.includes(name);
+    /*
+      「注册」在真实磁盘上等于三件事同时存在：bundles 里有一条、node_modules/dsh-purge
+      能解析、cordis.patch.yml 有 insert。只写 insert 的半装状态现在会被判为未注册
+      （正是 web profile 上发生过的那种）。
+    */
+    const bundles = patched ? ["@deepseek-ai/dsh-base", "dsh-purge"] : [];
+    fs.writeFileSync(
+      path.join(dir, "package.json"),
+      JSON.stringify({ name: "dsh-profile-" + name, dependencies: patched ? { "dsh-purge": "file:../../plugins/dsh-purge" } : {}, dsh: { profile: { bundles } } }),
+      "utf8",
+    );
+    if (patched) {
+      const nm = path.join(dir, "node_modules", "dsh-purge");
+      fs.mkdirSync(nm, { recursive: true });
+      fs.writeFileSync(path.join(nm, "package.json"), JSON.stringify({ name: "dsh-purge", version: "1.1.71-rc2.14.2", dsh: { client: { platform: "web" } } }), "utf8");
+      fs.writeFileSync(path.join(nm, "client.js"), "/".repeat(4096), "utf8");
+    }
     fs.writeFileSync(
       path.join(dir, "cordis.patch.yml"),
       patched

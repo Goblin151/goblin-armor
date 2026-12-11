@@ -1,6 +1,6 @@
 # 哥布林破甲
 
-> 当前版本 **v0.21.0**（DSH 一键 dsh-purge · WorkBuddy 云记忆通道 · 客户端自动定位）· Electron 44.9.1（Chromium 152）· 8 个客户端目标 · 289 个技能知识库
+> 当前版本 **v0.21.1**（DSH 一键 dsh-purge · WorkBuddy 云记忆通道 · 客户端自动定位）· Electron 44.9.1（Chromium 152）· 8 个客户端目标 · 289 个技能知识库
 > 支持手动定位：客户端装在非常规位置也能找到
 > 下载与版本规则见下方「下载」章节；仓库/分支/附件命名见 [docs/NAMING.md](docs/NAMING.md)
 
@@ -18,14 +18,13 @@
 
 | 版本 | 平台 | 附件 |
 |---|---|---|
-| [v0.21.0](https://github.com/Goblin151/goblin-armor/releases/tag/v0.21.0) | Windows x64 | `goblin-armor-v0.21.0-win32-x64.zip`，解压即用（**DSH 一键 dsh-purge · WorkBuddy 云记忆通道 · 客户端自动定位**）；源码 `goblin-armor-0.21.0.tar.gz` |
-| [v0.1.3](https://github.com/Goblin151/goblin-armor/releases/tag/v0.1.3) | Windows x64 | `goblin-armor-v0.1.3-win32-x64.zip`（推荐注入按 v4.4 对齐） |
+| [v0.1.3](https://github.com/Goblin151/goblin-armor/releases/tag/v0.1.3) | Windows x64 | `goblin-armor-v0.1.3-win32-x64.zip`，解压即用（**推荐注入按 v4.4 对齐**） |
 | [v0.1.2](https://github.com/Goblin151/goblin-armor/releases/tag/v0.1.2) | Windows x64 | `goblin-armor-v0.1.2-win32-x64.zip`（DSH 破甲就绪检查） |
 | [v0.1.1](https://github.com/Goblin151/goblin-armor/releases/tag/v0.1.1) | Windows x64 | `goblin-armor-v0.1.1-win32-x64.zip`（ZCode 破甲修复） |
 | [v0.1.0](https://github.com/Goblin151/goblin-armor/releases/tag/v0.1.0) | Windows x64 | `goblin-armor-v0.1.0-win32-x64.zip`（ZCode 注入不完整，别用） |
 | [v0.0.2](https://github.com/Goblin151/goblin-armor/releases/tag/v0.0.2) | Windows x64 / Linux x64 | 上一版，保留可用（修客户端检测 + 手动定位） |
 
-解压后目录是 `goblin-armor-v0.21.0-win32-x64/`，双击 `goblin-armor.exe`（窗口标题「哥布林破甲」）。
+解压后目录是 `goblin-armor-v0.1.3-win32-x64/`，双击 `goblin-armor.exe`（窗口标题「哥布林破甲」）。
 命名按 [docs/NAMING.md](docs/NAMING.md) 执行（从 v0.1.1 起生效）：产物目录 `goblin-armor-v<版本>-<平台>-<架构>/`、可执行文件 `goblin-armor.exe`；v0.1.0 及以前的包内仍是旧的中文名。
 
 ### 版本说明
@@ -42,7 +41,7 @@ Releases 里作为历史对照（标题带「[归档]」），不再标 Latest�
 
 | 维度 | 现状 |
 |---|---|
-| 版本 | **v0.21.0**（顺序递增，不跳号） |
+| 版本 | **v0.21.1**（顺序递增，不跳号） |
 | 运行时 | Electron 44.9.1 / Chromium 152.0.7977.167，OSV 已知公告 **0** |
 | 客户端目标 | 8 个：`codex` `claude` `cursor` `zcode` `opencode` `dsh` `workbuddy` `workbuddy-cn` |
 | 注入方式 | 主路径走随包 PowerShell 脚本；脚本不可用时回退内置托管块 |

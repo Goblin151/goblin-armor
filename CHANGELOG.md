@@ -1,5 +1,58 @@
 # 变更记录
 
+## 0.21.1 · 2026-12-11
+
+**DSH 破甲 = 一键 dsh-purge，装完重启就能看到插件面板。**
+
+### 修了什么
+
+0.21.0 的 dsh-purge 部署只注册**一个** profile（`install-dsh-purge.ps1` 的 `Resolve-ProfileDir`
+取 desktop > web > 第一个）。桌面端用 `desktop` profile、Web / CLI 用 `web` profile ——
+只注册 desktop 时：
+
+- 用 Web GUI 启动，插件 bundle 不在 `web` 的 `dsh.profile.bundles` 里，cordis 不加载 → **面板看不到**
+- `web/cordis.patch.yml` 里那条孤零零的 `insert: dsh-purge` 没有包可解析 → 半装状态
+- 就绪检查用 `inPkg || inPatch` 判「已注册」，把这种半装算成绿色，问题被盖住
+
+### 改成
+
+1. `install-dsh-purge.ps1` 注册段改调 `bin/register.mjs --dsh-home <DSH_HOME>`，遍历 `profiles/*`
+   逐个完整注册（node_modules 链接、dependencies、bundles、cordis insert、清 legacy）；
+   `-Profile <dir>` 仍可只注册单个
+2. 注册后**逐 profile 复核**四项（node_modules / dependencies / bundles / insert），缺哪项点名报哪项，
+   不再靠一条黄字糊过去
+3. 结束提示加一句「重启后应能看到 dsh-purge 面板（清洗 / 演练台 / 补丁统计）」
+4. `engine/dsh.cjs` 就绪检查：
+   - profile 注册判据从 `inPkg || inPatch` 收紧为 `inPkg && profile/node_modules/dsh-purge 可解析`
+   - 新增 `panel` 项：读 `dsh.client.platform === "web"` + `client.js` 是否存在，逐个 profile 报
+     「可加载 / 缺 client.js / 缺 node_modules」，作为安装结果里的一行（不并入 ready 的四件套）
+5. 测试夹具同步（fake register 现在真的写 bundles + node_modules + client.js）
+
+### 面板能不能出来，看这三样
+
+| 条件 | 位置 |
+|---|---|
+| profile 的 `dsh.profile.bundles` 含 `dsh-purge` | `~/.dsh/profiles/<name>/package.json` |
+| `node_modules/dsh-purge` 可解析，且里面有 `client.js` | `~/.dsh/profiles/<name>/node_modules/dsh-purge/` |
+| `package.json` 的 `dsh.client.platform` 是 `web` | `~/.dsh/plugins/dsh-purge/package.json` |
+
+三项齐 → 重启 DSH 即加载插件 client，面板出现。缺 `node_modules` 那项就是「注册了但加载不了」。
+
+### 关于上游包
+
+`https://github.com/devin667/dsh-purge-022` 已 404（发布页与仓库都不可达），
+随包的 `resources/dsh-purge-kit` 就是 **v1.1.71-rc2.14.2 的唯一基线**（`VERSION.txt` 里有上游 SHA256）。
+换成别的 kit：`install-dsh-purge.ps1 -KitRoot <目录>`，脚本本身不绑死版本。
+
+### 验证
+
+- 双 profile 沙箱实跑：`desktop` + `web` 都报「node_modules / dependencies / bundles / insert 齐全」，
+  register 输出 `web pkg=linked bundles=written[+dsh-purge bundles]`
+- 本机（`~/.dsh`，desktop + web）：`inspector` → `ready: true`、`partial: []`、
+  `panel: desktop 可加载（client.js 487 KB）；web 可加载（client.js 487 KB）`
+- `node --test tests/*.test.mjs`：87 用例，86 通过、1 跳过、0 失败
+
+
 ## 0.21 · 2026-12-09
 
 从 0.2.0 起的整轮修复，按桌面版（`哥布林破甲` 2026-11-19 打包，dsh-purge 1.1.71-rc2.14.2）对齐。

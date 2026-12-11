@@ -263,13 +263,67 @@ if (Test-Path -LiteralPath $profilePkgDir) { Remove-Item -LiteralPath $profilePk
 if ($LASTEXITCODE -ge 8) { throw "robocopy 复制到 profile 失败（exit=$LASTEXITCODE）" }
 
 # 3) profile 注册（package.json bundles + dependencies + cordis.patch.yml insert）
+#
+# 必须遍历**所有** profile：DSH 桌面端用 desktop profile，Web/CLI 用 web profile。
+# 只注册一个的后果很直接 —— 用另一个 profile 启动就是裸的，插件 UI 面板也看不到。
+# register.mjs 本来就是为此写的（junction 优先、三态 YAML 保护、清 legacy 残留），
+# 传 --dsh-home 它会把 profiles\* 全走一遍。
 $register = Join-Path $pluginCopy 'bin\register.mjs'
 if (Test-Path -LiteralPath $register) {
-  Say '注册到 profile...'
-  $code = Invoke-Node $register @('--profile', $profileDir)
+  Say '注册到全部 profile...'
+  if (-not [string]::IsNullOrWhiteSpace($Profile)) {
+    $code = Invoke-Node $register @('--profile', $profileDir)
+  } else {
+    $code = Invoke-Node $register @('--dsh-home', $DshHome)
+  }
   if ($code -ne 0) { Warn "register 返回 $code（多为 cordis.patch.yml 结构特殊，插件仍可随 bundles 加载）" }
 } else {
   Warn '插件包里没有 bin/register.mjs，跳过 profile 注册'
+}
+
+# 3a) 逐 profile 复核：四件套（node_modules / dependencies / bundles / insert）缺哪个说哪个。
+#     手工装过一半的机器（比如只往 web 的 cordis.patch.yml 写了 insert）就是靠这段暴露出来的。
+$profilesRoot = Join-Path $DshHome 'profiles'
+$regOk = 0
+$regBad = @()
+if (Test-Path -LiteralPath $profilesRoot) {
+  foreach ($pd in (Get-ChildItem -LiteralPath $profilesRoot -Directory -ErrorAction SilentlyContinue)) {
+    $pkgFile = Join-Path $pd.FullName 'package.json'
+    if (-not (Test-Path -LiteralPath $pkgFile)) { continue }
+    $hasMod = Test-Path -LiteralPath (Join-Path $pd.FullName ('node_modules\' + $kitName + '\package.json'))
+    $hasDep = $false
+    $hasBundle = $false
+    try {
+      $pk = Get-Content -LiteralPath $pkgFile -Raw -Encoding utf8 | ConvertFrom-Json
+      if ($pk.dependencies -and $pk.dependencies.PSObject.Properties[$kitName]) { $hasDep = $true }
+      $bl = @()
+      if ($pk.dsh -and $pk.dsh.profile -and $pk.dsh.profile.bundles) { $bl = @($pk.dsh.profile.bundles) }
+      if ($bl -contains $kitName) { $hasBundle = $true }
+    } catch { }
+    $hasInsert = $false
+    $patchFile = Join-Path $pd.FullName 'cordis.patch.yml'
+    if (Test-Path -LiteralPath $patchFile) {
+      $pt = [System.IO.File]::ReadAllText($patchFile)
+      if ($pt -match '(?m)^\s*-\s*(id|name):\s*"?dsh-purge"?\s*$') { $hasInsert = $true }
+    }
+    if ($hasMod -and $hasDep -and $hasBundle -and $hasInsert) {
+      $regOk += 1
+      Say ("  ✓ " + $pd.Name + "：node_modules / dependencies / bundles / insert 齐全")
+    } else {
+      $miss = @()
+      if (-not $hasMod) { $miss += 'node_modules' }
+      if (-not $hasDep) { $miss += 'dependencies' }
+      if (-not $hasBundle) { $miss += 'bundles' }
+      if (-not $hasInsert) { $miss += 'insert' }
+      $regBad += ($pd.Name + '(' + ($miss -join ',') + ')')
+      Warn ("  ✗ " + $pd.Name + "：缺 " + ($miss -join '、') + " —— 用这个 profile 启动时插件不会加载（面板也不会出现）")
+    }
+  }
+}
+if ($regBad.Count -gt 0) {
+  Warn ("注册不完整：" + ($regBad -join '；') + "。可重跑本脚本，或手动对该 profile 执行 node bin\register.mjs --profile <dir>")
+} elseif ($regOk -gt 0) {
+  Say ("全部 " + $regOk + " 个 profile 注册完整")
 }
 
 # 3b) dependencies 里补一条 file: 指向 ~/.dsh/plugins/<包名>，供 pnpm 重装时保留；
@@ -333,6 +387,7 @@ if (-not $SkipApply) {
 
 Say ''
 Say '完成。现在启动（或重启）DeepSeek Harness：'
+Say '  · 重启后 DSH 里应能看到 dsh-purge 面板（清洗 / 演练台 / 补丁统计），那就是插件已加载'
 Say '  · 首次启动会从 resources\app 加载，system prompt 里才会出现注入段'
 Say ('  · 面板状态：' + (Join-Path $pluginCopy $cliRel) + ' --status')
 Say ('  · 回滚：' + (Join-Path $pluginCopy $cliRel) + ' --revert（先完全退出 dsh）')

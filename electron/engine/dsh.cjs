@@ -389,7 +389,14 @@ function createDshInspector({ home, platform = process.platform, env = process.e
     } catch {
       inPatch = false;
     }
-    return { name, dir, inPkg, inPatch, ok: inPkg || inPatch };
+    /*
+      能「加载」的判据要比「写了 insert」严：bundles/dependencies 里有条目，并且
+      profile/node_modules/dsh-purge 能解析到（或 ~/.dsh/plugins 里有实体）。
+      只往 cordis.patch.yml 写了一条 insert 的半装状态（web profile 常见）以前被算 ok，
+      结果界面一片绿、插件根本没加载、面板也看不到。
+    */
+    const hasPkg = fs.existsSync(path.join(dir, "node_modules", "dsh-purge", "package.json"));
+    return { name, dir, inPkg, inPatch, hasPkg, ok: inPkg && hasPkg };
   }
 
   function listProfiles(root) {
@@ -491,6 +498,38 @@ function createDshInspector({ home, platform = process.platform, env = process.e
       workspace = null;
     }
 
+    /*
+      插件面板（client.js）能不能被加载 —— 这是「装完打开就能看到 dsh-purge 界面」的判据。
+      host 只从 **profile 的 bundles + node_modules** 里加载 client 插件，所以要求：
+        1 该 profile 的 dsh.profile.bundles 含 dsh-purge
+        2 node_modules/dsh-purge 可解析，且里面有 client.js
+        3 package.json 的 dsh.client.platform 是 web
+      任一 profile 满足即算可通过（桌面端用 desktop，Web/CLI 用 web）。
+      这一项**不并入 ready**：老机器可能只有 desktop 注册，插件本体仍是好的，
+      报出来让人知道该补哪个 profile 就够了。
+    */
+    const panel = (() => {
+      const detail = [];
+      let ok = false;
+      for (const p of profiles) {
+        if (!p.ok) {
+          detail.push(p.name + "：未注册");
+          continue;
+        }
+        const nm = path.join(p.dir, "node_modules", "dsh-purge");
+        const pkg = readJson(path.join(nm, "package.json"));
+        const hasClient = fs.existsSync(path.join(nm, "client.js"));
+        const isWeb = !!(pkg && pkg.dsh && pkg.dsh.client && String(pkg.dsh.client.platform || "") === "web");
+        if (pkg && hasClient && isWeb) {
+          ok = true;
+          detail.push(p.name + "：可加载（client.js " + Math.round(fs.statSync(path.join(nm, "client.js")).size / 1024) + " KB）");
+        } else {
+          detail.push(p.name + "：" + (!pkg ? "缺 node_modules/dsh-purge" : !hasClient ? "缺 client.js" : "缺 dsh.client.platform=web"));
+        }
+      }
+      return { ok, detail: detail.join("；") || "没有 profile" };
+    })();
+
     const ready = checks.every((c) => c.ok);
     return {
       home: root,
@@ -499,6 +538,7 @@ function createDshInspector({ home, platform = process.platform, env = process.e
       version: pluginPkg && pluginPkg.version ? String(pluginPkg.version) : null,
       checks,
       profiles,
+      panel,
       missing: checks.filter((c) => !c.ok).map((c) => c.key),
       // 部分就绪：注册到一部分 profile，用另一个 profile 时仍然是裸的
       partial: ready && unregistered.length > 0 ? unregistered.map((p) => p.name) : [],
@@ -513,6 +553,13 @@ function createDshInspector({ home, platform = process.platform, env = process.e
       ok: c.ok,
       detail: c.detail,
     }));
+    if (r.panel) {
+      steps.push({
+        label: "破甲检查 · 插件面板（client.js）",
+        ok: r.panel.ok,
+        detail: r.panel.detail,
+      });
+    }
     if (r.partial && r.partial.length) {
       steps.push({
         label: "破甲检查 · profile 覆盖不全",
