@@ -83,8 +83,12 @@ const CLUES = {
   workbuddy: {
     exeNames: ["workbuddy.exe"],
     registryKeys: ["workbuddy"],
-    // 国际版与国内版是两个发行包，数据目录名不同，两个都要探
-    dataDirNames: [".workbuddy-ai", ".workbuddy"],
+    /*
+      国际版只认 .workbuddy-ai。以前两个都探，机器上只有国内版目录时会把国际版
+      自动定位到 .workbuddy —— 两个变体共用一个客户端安装，但数据目录必须各归各的，
+      否则装完一看"有记忆文件"，其实写进了另一个发行版。
+    */
+    dataDirNames: [".workbuddy-ai"],
     dataMarkers: ["MEMORY.md", "memory", "skills", "app"],
     envHomes: ["WORKBUDDY_HOME"],
     pointFiles: ["MEMORY.md"],
@@ -92,7 +96,7 @@ const CLUES = {
   "workbuddy-cn": {
     exeNames: ["workbuddy.exe"],
     registryKeys: ["workbuddy"],
-    dataDirNames: [".workbuddy", ".workbuddy-ai"],
+    dataDirNames: [".workbuddy"],
     dataMarkers: ["MEMORY.md", "memory", "skills", "app"],
     envHomes: ["WORKBUDDY_HOME"],
     pointFiles: ["MEMORY.md"],

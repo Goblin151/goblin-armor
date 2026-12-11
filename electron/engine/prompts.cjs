@@ -14,7 +14,12 @@ const fs = require("node:fs");
 const path = require("node:path");
 const f = require("./fsafe.cjs");
 
-const BUILTIN_KINDS = new Set(["core", "variant", "targeted", "user"]);
+/*
+  plugin 也要在白名单里：manifest 里 dsh-purge-plugin 那条 kind 是 plugin，
+  漏了就会被归一成 user —— 界面显示「自定义 · 601 字」，看起来像只注入 601 个字，
+  实际上它是一个安装动作（装插件本体 + 99 条补丁）。
+*/
+const BUILTIN_KINDS = new Set(["core", "variant", "targeted", "plugin", "user"]);
 
 function slug(text) {
   const base = String(text || "prompt").replace(/\.md$/i, "").trim();

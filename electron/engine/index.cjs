@@ -250,6 +250,36 @@ function createEngine(options) {
     return { ...target, points, overridden: Object.keys(ov).length > 0 };
   }
 
+
+  /*
+    一次性迁移：0.21.2 之前的自动采用会把 WorkBuddy 国际版指到国内版目录
+    （~/.workbuddy）。那条记录留着会让界面显示「已手动定位」而实际写错了发行版。
+    只清这一种情况；用户自己选的路径（哪怕在 D 盘）一律不动。
+  */
+  (function dropCrossVariantOverride() {
+    try {
+      const st = loadState();
+      const mine = st.overrides && st.overrides.workbuddy;
+      if (!mine) return;
+      const cnRoot = path.join(home, ".workbuddy") + path.sep;
+      let changed = false;
+      for (const [key, file] of Object.entries(mine)) {
+        if (String(file).toLowerCase().startsWith(cnRoot.toLowerCase())) {
+          delete mine[key];
+          changed = true;
+        }
+      }
+      if (changed) {
+        const ov = { ...(st.overrides || {}) };
+        if (Object.keys(mine).length) ov.workbuddy = mine;
+        else delete ov.workbuddy;
+        saveState({ overrides: ov });
+      }
+    } catch {
+      /* 迁移失败不影响启动 */
+    }
+  })();
+
   const targetById = (id) => withOverrides(targets.find((t) => t.id === id));
 
   /**

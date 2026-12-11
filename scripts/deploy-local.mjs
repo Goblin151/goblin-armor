@@ -169,8 +169,23 @@ function main() {
   say("已覆盖：" + asarPath);
 
   if (RESTART) {
-    say("重新拉起：" + path.join(target, EXE));
-    spawn(path.join(target, EXE), [], { detached: true, stdio: "ignore" }).unref();
+    /*
+      Windows 上不能直接 spawn GUI exe：从非交互会话（比如工具链的 bash）启动 Electron，
+      窗口创建会失败 → 触发 window-all-closed → app.quit()，表现为「启动即退、退出码 0」。
+      交给 explorer 代理，等于用户双击，落在交互桌面上。
+    */
+    const exePath = path.join(target, EXE);
+    say("重新拉起（explorer 代理）：" + exePath);
+    if (process.platform === "win32") {
+      // explorer.exe 无论成功与否都返回 1，别让它把整条部署判成失败
+      try {
+        execFileSync("explorer.exe", [exePath], { windowsHide: false });
+      } catch {
+        /* explorer 的退出码不可信，忽略 */
+      }
+    } else {
+      spawn(exePath, [], { detached: true, stdio: "ignore" }).unref();
+    }
   } else {
     say("启动（或重启）" + EXE + " 即可看到新版本。");
   }
