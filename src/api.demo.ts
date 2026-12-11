@@ -54,7 +54,7 @@ const TARGET_SEED: Array<Partial<TargetView> & { id: TargetId; name: string }> =
 const POINT_PATH: Record<string, string> = {
   codex: "~/.codex/AGENTS.md",
   claude: "~/.claude/CLAUDE.md",
-  cursor: "~/.cursor/rules/goblin-v02.mdc",
+  cursor: "~/AppData/Roaming/Cursor/User/rules/哥布林注入.mdc",
   zcode: "~/.zcode/AGENTS.md",
   opencode: "~/.config/opencode/AGENTS.md",
   dsh: "~/.dsh/AGENTS.md",

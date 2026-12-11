@@ -167,7 +167,22 @@ function createTargets(ctx) {
         "如需项目级规则，把同一份正文放进项目 .cursor/rules/ 即可。",
       ],
       caps: ["prompt", "restart"],
-      points: [{ key: "rule", label: MARK_KEYS.rule, file: join(home, ".cursor", "rules", "goblin-v02.mdc"), kind: "own-file" }],
+      /*
+        install-cursor.ps1 的真实落点是 %APPDATA%\Cursor\User\rules\哥布林注入.mdc
+        （旧版还认 %APPDATA%\Cursor\rules\，以及项目级 .cursor\rules\）。
+        以前这里写的是 ~/.cursor/rules/goblin-v02.mdc —— 名字和位置都错，
+        结果永远是「未安装」，卸载也删不到东西。
+      */
+      points: [
+        {
+          key: "rule",
+          label: "规则文件（Cursor User/rules）",
+          file: join(appdata, "Cursor", "User", "rules", "哥布林注入.mdc"),
+          kind: "own-file",
+        },
+      ],
+      // 老版本写过 APPDATA\Cursor\rules\，回读时也认
+      verifyFallbacks: [{ type: "prompt-file", label: "Cursor/rules（旧位置）", dir: join(appdata, "Cursor", "rules") }],
       skillsDir: null,
       processes: ["Cursor.exe"],
       launch: "cursor",
@@ -231,7 +246,10 @@ function createTargets(ctx) {
     {
       id: "opencode",
       script: "install-opencode.ps1",
-      scriptArgsRaw: {},
+      scriptArgsRaw: {
+        // 与其他客户端统一技能集（桌面版 codex/claude/zcode 都用 v4）
+        "-SkillsSource": "codex-skills-v4",
+      },
       promptRequired: true,
       name: "OpenCode",
       vendor: "OpenCode",

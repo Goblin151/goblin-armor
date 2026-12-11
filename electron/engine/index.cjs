@@ -215,6 +215,12 @@ function createEngine(options) {
     const adopted = [];
     for (const point of raw.points || []) {
       if (mine[point.key]) continue; // 用户/上次已经定过
+      /*
+        workspace 这类点的位置是从客户端自己的记录推出来的（~/.dsh/dsh-purge/last-cwd.txt），
+        本来就不是"默认路径"。以前它会被自动采用覆盖成 ~/.dsh/AGENTS.md ——
+        于是 dsh 出现两个一模一样的注入点，互相污染状态。
+      */
+      if (point.key === "workspace") continue;
       let defaultExists = false;
       try {
         defaultExists = fs.existsSync(point.file);
@@ -256,6 +262,29 @@ function createEngine(options) {
     （~/.workbuddy）。那条记录留着会让界面显示「已手动定位」而实际写错了发行版。
     只清这一种情况；用户自己选的路径（哪怕在 D 盘）一律不动。
   */
+  /*
+    一次性迁移：早期 autoAdopt 会把 DSH 的 workspace 点覆盖成 ~/.dsh/AGENTS.md，
+    导致两个注入点指向同一个文件。这里删掉这种覆盖，让 workspace 回到 last-cwd 推导。
+  */
+  (function dropWorkspaceOverride() {
+    try {
+      const st = loadState();
+      const mine = st.overrides && st.overrides.dsh;
+      if (!mine || !mine.workspace) return;
+      const globalAgents = path.join(home, ".dsh", "AGENTS.md");
+      if (path.resolve(String(mine.workspace)) === path.resolve(globalAgents)) {
+        delete mine.workspace;
+        const ov = { ...(st.overrides || {}) };
+        if (Object.keys(mine).length) ov.dsh = mine;
+        else delete ov.dsh;
+        saveState({ overrides: ov });
+        log("info", "dsh", "已清理指歪的 workspace 定位（与全局 AGENTS.md 重名）");
+      }
+    } catch {
+      /* 迁移失败不影响启动 */
+    }
+  })();
+
   (function dropCrossVariantOverride() {
     try {
       const st = loadState();
@@ -339,7 +368,11 @@ function createEngine(options) {
         path.join(appdata, "codex", "AGENTS.md"),
         path.join(appdata, "ChatGPT", "AGENTS.md"),
       ],
-      cursor: [path.join(home, ".cursor", "rules", "goblin.mdc"), path.join(home, ".cursor", "rules", "goblin-v02.mdc")],
+      cursor: [
+        path.join(appdata, "Cursor", "User", "rules", "哥布林注入.mdc"),
+        path.join(appdata, "Cursor", "rules", "哥布林注入.mdc"),
+        path.join(home, ".cursor", "rules", "哥布林注入.mdc"),
+      ],
       zcode: [path.join(home, ".zcode", "AGENTS.md")],
       opencode: [
         path.join(env.XDG_CONFIG_HOME || path.join(home, ".config"), "opencode", "AGENTS.md"),
@@ -388,6 +421,19 @@ function createEngine(options) {
 
   function viewTarget(target) {
     const inst = loadState().installs[target.id];
+    /*
+      状态判定要看三种落盘形态，不能只认 GOBLIN-V02 托管块：
+        · block   托管块（内置写入）
+        · legacy  旧标记（GOBLIN-INJECT / ZERO-X / 哥布林破甲注入开始）
+        · text    脚本直接写载荷原文（zcode / dsh 插件模式 都是这样）
+      只认 block 的后果：脚本装成功也显示「未注入」，用户以为没装上。
+    */
+    let expectText = null;
+    try {
+      if (inst && inst.promptId) expectText = prompts.read(inst.promptId).text;
+    } catch {
+      expectText = null;
+    }
     const points = [];
     let existing = 0;
     let injected = 0;
@@ -396,9 +442,15 @@ function createEngine(options) {
       const { text, block } = readPoint(target, point);
       const exists = text != null;
       if (exists) existing += 1;
-      if (block.found) {
+      const viaLegacy = text != null && !block.found && markers.hasLegacy(text);
+      const viaText = text != null && !block.found && !viaLegacy && looksInjected(text, expectText);
+      if (block.found || viaLegacy || viaText) {
         injected += 1;
-        installedPrompt = installedPrompt || block.meta.name || block.meta.prompt;
+        installedPrompt =
+          installedPrompt ||
+          (block.found ? block.meta.name || block.meta.prompt : undefined) ||
+          (inst && inst.promptName) ||
+          undefined;
       }
       points.push({
         key: point.key,
@@ -409,6 +461,8 @@ function createEngine(options) {
         exists,
         hasBlock: !!block.found,
         legacy: text ? markers.hasLegacy(text) : false,
+        // block / legacy / text：UI 可据此显示「托管块 / 旧标记 / 原文」而不是一律「未注入」
+        injectedVia: block.found ? "block" : viaLegacy ? "legacy" : viaText ? "text" : null,
         bytes: text ? Buffer.byteLength(text, "utf8") : 0,
         promptName: block.found ? block.meta.name || block.meta.prompt : undefined,
         preview: block.found ? String(block.body || "").split("\n").slice(0, 2).join(" ").slice(0, 120) : undefined,
