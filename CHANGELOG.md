@@ -1,5 +1,63 @@
 # 变更记录
 
+## 0.21.3 · 2026-12-12
+
+**重构前端 + DSH 方向破甲。**
+
+### 前端重构
+
+界面从 Vite + React 单包产物改成**原生 ES 模块多文件**结构，按页面拆开：
+
+```
+dist/
+  index.html
+  assets/app.css · assets/views.css · assets/icon.png
+  assets/js/  core.js  app.js  overview.js  targets.js  prompts.js
+              skills.js  mcp.js  patches.js  probe.js  doctor.js
+              logs.js  settings.js  guide.js
+```
+
+好处：改一页只动一个文件，排查白屏不用再翻 350 KB 的压缩 chunk；CSP 仍是
+`script-src 'self'`，不引 CDN。
+
+### DSH 方向破甲
+
+- **dsh-purge 一键安装**：选中「dsh-purge 破甲插件（安装插件本体）」= 把随包
+  `dsh-purge 1.1.71-rc2.14.2`（3.1 MB：client.js 487 KB、lib 76 个 js、99 条宿主补丁）
+  装到本机 —— 复制插件 → 注册**全部 profile**（desktop + web）→ 写 `prompt-inject.md`
+  → 打 99 条宿主补丁 → app.asar 让位
+- **面板可见性**：就绪检查新增 `panel` 项（bundles 含 dsh-purge + `client.js` 存在 +
+  `dsh.client.platform=web`），装完重启 DSH 就能看到「清洗 / 演练台 / 补丁统计」面板
+- **601 字不是正文**：`dsh-purge-plugin.md` 是模式开关；版本选择里该条目改成
+  「安装插件 · dsh-purge 1.1.71-rc2.14.2 · 99 条宿主补丁 · 重启后出现插件面板」
+- **状态按四件套判**：DSH 不再用「AGENTS.md 有没有块」判成败，`installedPrompt`
+  显示 `dsh-purge <版本>（插件模式）`
+
+### 其余目标同步修
+
+| 目标 | 修了什么 |
+|---|---|
+| cursor | 注入点改真实路径 `%APPDATA%\Cursor\User\rules\哥布林注入.mdc`（原来写的 `~/.cursor/rules/goblin-v02.mdc` 名字位置都错） |
+| claude / zcode | 状态判定认三种形态：托管块 / legacy 标记（GOBLIN-INJECT）/ 脚本写的原文 |
+| dsh | workspace 点不再被自动采用覆盖成 `~/.dsh/AGENTS.md`，并清理历史脏 override |
+| opencode | 补 `-SkillsSource codex-skills-v4`，六个目标技能集统一 |
+| workbuddy | 国际版只认 `.workbuddy-ai`、国内版只认 `.workbuddy`（不再跨变体定位） |
+
+### 开发流程
+
+改完不再打 188 MB 的包：
+
+```bash
+node scripts/deploy-local.mjs --apply --restart   # 只替换 resources/app.asar
+```
+
+### 验证
+
+- 13 个前端模块 `node --check` 全通过；asar 内版本与前端文件数一致（13）
+- 发行包 3,590 个文件、无 `.bak` 残留（备份文件已排除）
+- `node --test tests/*.test.mjs`：87 用例 / 86 通过 / 1 跳过 / 0 失败
+
+
 ## 0.21.2 · 2026-12-11
 
 **「dsh-purge 插件模式」是个安装动作，不是一份 601 字的提示词。**
